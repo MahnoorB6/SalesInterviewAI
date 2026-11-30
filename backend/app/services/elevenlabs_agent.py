@@ -328,27 +328,41 @@ def get_meet_speaker_device_name() -> str:
         )
 
         if requested:
+            matches = []
             for index in range(audio.get_device_count()):
                 info = audio.get_device_info_by_index(index)
 
                 if (
                     int(info.get("hostApi", -1)) == wasapi_index
                     and int(info.get("maxOutputChannels", 0)) > 0
-                    and requested.casefold()
-                    in str(info.get("name", "")).casefold()
                 ):
-                    selected = str(info["name"])
-                    break
-            else:
+                    name = str(info.get("name", ""))
+                    if requested.casefold() in name.casefold():
+                        matches.append((index, name))
+
+            exact_matches = [
+                item for item in matches
+                if item[1].casefold().strip() == requested.casefold()
+            ]
+            candidates = exact_matches or matches
+            if len(candidates) != 1:
                 raise RuntimeError(
-                    f"Configured Meet speaker {requested!r} was not found "
-                    "as a WASAPI output device."
+                    f"Expected one WASAPI output matching configured Meet "
+                    f"speaker {requested!r}; found "
+                    f"{[f'{name} (index {index})' for index, name in candidates]}."
                 )
+            _, selected = candidates[0]
         else:
             wasapi = audio.get_host_api_info_by_type(pyaudio.paWASAPI)
-            default_info = audio.get_device_info_by_index(
-                int(wasapi["defaultOutputDevice"])
-            )
+            default_index = int(wasapi["defaultOutputDevice"])
+            default_info = audio.get_device_info_by_index(default_index)
+            if (
+                int(default_info.get("hostApi", -1)) != wasapi_index
+                or int(default_info.get("maxOutputChannels", 0)) <= 0
+            ):
+                raise RuntimeError(
+                    "The default WASAPI speaker is not a usable output device."
+                )
             selected = str(default_info.get("name", ""))
 
         if not selected:
@@ -504,8 +518,9 @@ class MeetAudioInterface(AudioInterface):
         return index, device_name, info
 
     def _find_loopback_device(self):
-        """Resolve a loopback device matching the physical speaker name."""
+        """Resolve the exact WASAPI loopback for the selected speaker."""
 
+        wasapi_index = get_wasapi_host_index(self._pa)
         target = self.loopback_device_name.casefold().strip()
         matches = []
 
@@ -517,30 +532,28 @@ class MeetAudioInterface(AudioInterface):
             normalized = name.casefold().replace("[loopback]", "").strip()
 
             if (
-                normalized == target
-                or target in normalized
-                or normalized in target
+                int(info.get("hostApi", -1)) == wasapi_index
+                and int(info.get("maxInputChannels", 0)) > 0
+                and normalized == target
             ):
                 matches.append((int(info["index"]), name))
 
-        if not matches:
-            available = [
-                str(info.get("name", ""))
-                for info in self._pa.get_loopback_device_info_generator()
-            ]
-
+        if len(matches) != 1:
+            available = []
+            for info in self._pa.get_loopback_device_info_generator():
+                if (
+                    int(info.get("hostApi", -1)) == wasapi_index
+                    and int(info.get("maxInputChannels", 0)) > 0
+                ):
+                    available.append(str(info.get("name", "")))
             raise RuntimeError(
-                "No WASAPI loopback device matches the selected physical "
+                "Expected one exact WASAPI loopback for the selected physical "
                 f"speaker {self.loopback_device_name!r}. "
-                f"Available loopback devices: {available}"
+                f"Found {[name for _, name in matches]}; "
+                f"available WASAPI loopback devices: {available}"
             )
 
-        exact = [
-            item for item in matches
-            if item[1].casefold().replace("[loopback]", "").strip() == target
-        ]
-
-        return exact[0] if exact else matches[0]
+        return matches[0]
 
     # --------------------------------------------------
     # Start audio
@@ -562,6 +575,7 @@ class MeetAudioInterface(AudioInterface):
             self._pa = pyaudio.PyAudio()
 
             input_index, input_name = self._find_loopback_device()
+            self.input_device_name = input_name
 
             output_index, output_name, output_info = (
                 self._find_wasapi_device(
