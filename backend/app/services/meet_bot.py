@@ -684,22 +684,10 @@ async def ensure_meet_microphone_on(page):
                     state = await get_meet_microphone_state(page)
                     system_warning = await meet_system_microphone_muted(page)
                     if state == "unmuted":
-                        # The VB-CABLE input can be silent until ElevenLabs
-                        # opens its playback stream. Meet may show a transient
-                        # "Microphone problem" warning during setup even when
-                        # the selected device and unmuted control are correct.
-                        # Do not block the interview on that pre-audio warning;
-                        # the active session loop continues recording it.
-                        warning_logger = logger.warning if system_warning is True else logger.info
-                        warning_logger(
-                            "Meet microphone toggle is unmuted before audio starts; system warning=%s",
-                            system_warning,
+                        _require_meet_microphone_ready(state, system_warning)
+                        logger.info(
+                            "Meet microphone is unmuted and no system warning is visible",
                             extra={"stage": "meet_microphone_ready"},
-                        )
-                        print(
-                            "[MEET AUDIO] Meet microphone toggle is unmuted "
-                            f"after clicking {name!r}; system warning={system_warning}. "
-                            "Continuing so the live audio stream can initialize."
                         )
                         return
                     await page.wait_for_timeout(250)
@@ -721,15 +709,10 @@ async def ensure_meet_microphone_on(page):
     state = await get_meet_microphone_state(page)
     system_warning = await meet_system_microphone_muted(page)
     if state == "unmuted":
-        warning_logger = logger.warning if system_warning is True else logger.info
-        warning_logger(
-            "Meet microphone toggle is already unmuted before audio starts; system warning=%s",
-            system_warning,
+        _require_meet_microphone_ready(state, system_warning)
+        logger.info(
+            "Meet microphone is already unmuted and no system warning is visible",
             extra={"stage": "meet_microphone_ready"},
-        )
-        print(
-            "[MEET AUDIO] Meet microphone toggle is already unmuted; "
-            f"system warning={system_warning}. Continuing so the live audio stream can initialize."
         )
         return
     if system_warning:
@@ -749,6 +732,19 @@ async def ensure_meet_microphone_on(page):
     )
     print(f"[MEET AUDIO ERROR] {reason}")
     raise RuntimeError(reason)
+
+
+def _require_meet_microphone_ready(state: str, system_warning: bool | None) -> None:
+    """Do not treat Meet's unmuted control as proof that mic audio works."""
+    if system_warning is True:
+        raise RuntimeError(
+            "Google Meet reports 'Microphone problem' or 'Microphone muted by system'; "
+            f"Meet's toggle state is {state!r}."
+        )
+    if system_warning is None:
+        raise RuntimeError(
+            "Could not verify whether Google Meet can use the selected microphone."
+        )
 
 
 async def meet_system_microphone_muted(page) -> bool | None:

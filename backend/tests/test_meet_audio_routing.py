@@ -97,6 +97,9 @@ class MeetAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
             def get_by_text(self, _text, exact=False):
                 return _Locator(False)
 
+            def get_by_role(self, *_args, **_kwargs):
+                return _Locator(False)
+
             async def evaluate(self, _script):
                 return {
                     "url": "https://meet.google.com/test",
