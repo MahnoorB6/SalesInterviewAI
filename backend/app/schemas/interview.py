@@ -1,4 +1,5 @@
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -19,6 +20,17 @@ class InterviewCreate(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Position cannot be blank")
+        return value
+
+    @field_validator("meet_link")
+    @classmethod
+    def validate_meet_link(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip()
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or parsed.hostname != "meet.google.com" or parsed.username or parsed.password:
+            raise ValueError("Meet link must be an HTTPS Google Meet URL")
         return value
 
 

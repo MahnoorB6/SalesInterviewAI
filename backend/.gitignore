@@ -21,6 +21,18 @@ playwright_profile/
 *.mp4
 data/recordings/
 data/transcripts/
+data/resumes/
+data/diagnostics/
+app/data/recordings/
+app/data/transcripts/
+
+# Local audio samples, model checkpoints, and device experiments
+*.wav
+*.onnx
+*.onnx.json
+/test_*.py
+/play_wav.py
+/backend/test_meet_cc.py
 
 # Database
 *.db

@@ -134,8 +134,8 @@ def test_every_evidence_excerpt_is_verbatim_candidate_text():
 
 def test_weights_are_central_and_sum_to_one_hundred():
     assert COMPETENCY_WEIGHTS == {
-        "communication": 15,
-        "confidence": 10,
+        "communication": 10,
+        "confidence": 15,
         "sales_knowledge": 15,
         "lead_qualification": 15,
         "objection_handling": 15,

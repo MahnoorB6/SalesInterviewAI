@@ -202,6 +202,16 @@ def detect_latest_role(
     ]
 
     role_index = None
+    role_pattern = re.compile(
+        r"\b(?:" + "|".join(re.escape(keyword) for keyword in role_keywords) + r")\b",
+        re.IGNORECASE,
+    )
+    description_starts = re.compile(
+        r"^(?:managed|led|built|developed|oversaw|increased|achieved|grew|generated|"
+        r"maintained|supported|drove|created|implemented|coordinated|negotiated|"
+        r"served|delivered|responsible for|worked with|worked on)\b",
+        re.IGNORECASE,
+    )
 
     # ========================================================
     # FIND FIRST ROLE
@@ -211,12 +221,7 @@ def detect_latest_role(
         lines
     ):
 
-        lower_line = line.lower()
-
-        if any(
-            keyword in lower_line
-            for keyword in role_keywords
-        ):
+        if len(line) <= 120 and role_pattern.search(line) and not description_starts.search(line):
 
             role_index = index
 
@@ -232,38 +237,25 @@ def detect_latest_role(
             "latest_role"
         ] = lines[role_index]
 
-        if (
-            role_index + 1
-            < len(lines)
-        ):
-
-            possible_company = (
-                lines[
-                    role_index + 1
-                ]
-            )
-
-            possible_company_lower = (
-                possible_company.lower()
-            )
-
-            if not any(
-                keyword in possible_company_lower
-                for keyword in role_keywords
+        company_index = role_index + 1
+        if company_index < len(lines):
+            possible_company = lines[company_index]
+            if (
+                len(possible_company) <= 120
+                and not role_pattern.search(possible_company)
+                and not description_starts.search(possible_company)
+                and not re.search(r"\b(?:19|20)\d{2}\b", possible_company)
+                and not possible_company.startswith(("•", "-", "*"))
             ):
-
-                result[
-                    "latest_company"
-                ] = possible_company
+                result["latest_company"] = possible_company
+            else:
+                company_index = role_index
 
         # ====================================================
         # ROLE DESCRIPTION
         # ====================================================
 
-        description_lines = lines[
-            role_index + 2:
-            role_index + 7
-        ]
+        description_lines = lines[company_index + 1:company_index + 6]
 
         if description_lines:
 

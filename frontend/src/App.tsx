@@ -25,7 +25,7 @@ const criteria = [
   ["Lead Qualification", "Uncovers needs, fit, stakeholders, budget or timing, and a useful next step.", "lead_qualification"],
   ["Handling Objections", "Acknowledges and clarifies concerns, responds relevantly, and checks whether they are resolved.", "objection_handling"],
   ["Competitor Differentiation", "Compares solutions fairly against customer priorities and supports relevant differences.", "persuasion"],
-  ["Customer Retention", "Supports onboarding, proactive follow-up, customer outcomes, issue resolution, and repeat business.", "closing_ability"],
+  ["Sales Closing", "Recognizes buying signals, asks for commitment, handles final concerns, and confirms next steps.", "closing_ability"],
 ] as const
 
 const nav = [
@@ -593,6 +593,7 @@ function Schedule() {
   const [candidate, setCandidate] = useState(new URLSearchParams(location.search).get("candidate") || "")
   const [date, setDate] = useState("")
   const [time, setTime] = useState("10:00")
+    const [meetLink, setMeetLink] = useState("")
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
   const [recordingConsent, setRecordingConsent] = useState(false)
@@ -615,7 +616,12 @@ function Schedule() {
     e.preventDefault(); setMsg("")
     if (!recordingConsent) { setMsg("Confirm that the candidate has been informed about recording and consented before scheduling."); return }
     setBusy(true)
-    try { await post("/interviews/", { candidate_id: Number(candidate), scheduled_at: `${date}T${time}:00`, recording_consent_confirmed: recordingConsent }); setMsg("Interview scheduled successfully. The candidate has been notified that audio recording will take place.") }
+      try {
+        const saved = await post("/interviews/", { candidate_id: Number(candidate), scheduled_at: `${date}T${time}:00`, meet_link: meetLink.trim() || null, recording_consent_confirmed: recordingConsent })
+        setMsg(meetLink.trim()
+          ? "Interview saved with your Meet link. Share the link with the candidate directly."
+          : `Interview scheduled${saved.meet_link ? ` with ${saved.meet_link}` : ""}. Google Calendar sent the invitation.`)
+      }
     catch (e: any) { setMsg(e.message || "Could not schedule the interview.") }
     finally { setBusy(false) }
   }
@@ -628,7 +634,8 @@ function Schedule() {
       {!candidatesLoading && !candidatesError && !cands.length && <div className="notice">No candidates are available. Add a candidate before scheduling.</div>}
       <form onSubmit={submit}><label>Candidate<select value={candidate} onChange={e => setCandidate(e.target.value)} required disabled={candidatesLoading || Boolean(candidatesError) || !cands.length}><option value="">Select candidate</option>{cands.map(x => <option value={x.id} key={x.id}>{x.name || x.full_name || `Candidate #${x.id}`}</option>)}</select></label>
       <p className="candidate-file-note">Need to add a new candidate or upload their resume? <button className="text-button" type="button" onClick={() => navigate("candidates", "&add=1")}>Add candidate / upload resume</button></p>
-      <label>Date<input type="date" value={date} onChange={e => setDate(e.target.value)} required/></label><label>Time<input type="time" value={time} onChange={e => setTime(e.target.value)} required/></label>
+        <label>Date<input type="date" value={date} onChange={e => setDate(e.target.value)} required/></label><label>Time<input type="time" value={time} onChange={e => setTime(e.target.value)} required/></label>
+        <label>Google Meet link <span className="form-optional">Optional if Google Calendar is connected</span><input type="url" value={meetLink} onChange={e => setMeetLink(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" pattern="https://meet\.google\.com/.+" title="Enter an HTTPS Google Meet URL"/></label>
       <label className="recording-consent"><input type="checkbox" checked={recordingConsent} onChange={e => setRecordingConsent(e.target.checked)} required/><span>I have informed the candidate that the interview will be audio-recorded and confirmed their consent.</span></label>
       <p className="candidate-file-note">The candidate will also receive an email notice. Recording begins when the live interview starts; recruiters can play the saved WAV from the Interviews page.</p>
       <div className="schedule-summary"><b>Workflow</b><span>Google Calendar → Meet link → audio recording + Alena interview → transcript and evaluation</span></div>

@@ -21,6 +21,8 @@ def make_interface():
     interface._discarded_output_chunks = 0
     interface._output_queue = queue.Queue(maxsize=MeetAudioInterface.OUTPUT_QUEUE_CHUNKS)
     interface._input_callback = None
+    interface._recording_file = None
+    interface.recording_path = None
     interface._input_stream = None
     interface._output_stream = None
     interface._input_thread = None

@@ -1,4 +1,0 @@
-[MEET JOIN FAILURE DIAGNOSTICS]
-Observed post-call screen with Rejoin and Return to home screen controls.
-No sign-in, waiting-room, or permission text was detected.
-Meeting URL, meeting code, title, local paths, and other identifying metadata have been removed.

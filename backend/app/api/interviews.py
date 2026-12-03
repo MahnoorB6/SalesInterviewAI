@@ -32,6 +32,7 @@ from app.services.question_generator import (
 
 from app.services.google_calendar import (
     create_interview_event,
+    delete_interview_event,
     send_email,
 )
 
@@ -298,6 +299,7 @@ def create_interview(
         position=position,
         scheduled_at=scheduled_at,
         duration_minutes=interview_data.duration_minutes,
+        meet_link=interview_data.meet_link,
         notes=getattr(
             interview_data,
             "notes",
@@ -308,179 +310,78 @@ def create_interview(
     )
 
     # --------------------------------------------------------
-    # 6. SAVE INTERVIEW AND QUESTIONS ATOMICALLY
+    # 6. RESOLVE MEET LINK BEFORE PERSISTING THE BOOKING
+    # --------------------------------------------------------
+
+    calendar_result = None
+    if not interview.meet_link:
+        try:
+            print("[INTERVIEW] Creating Google Calendar event and Meet link...")
+            calendar_result = create_interview_event(
+                candidate_name=candidate_name,
+                candidate_email=candidate_email,
+                position=position,
+                scheduled_at=scheduled_at,
+                duration_minutes=interview.duration_minutes,
+            )
+            if not calendar_result or not calendar_result.get("meet_link"):
+                raise RuntimeError("Google Calendar did not return a Google Meet link.")
+            interview.meet_link = calendar_result["meet_link"]
+            interview.calendar_event_id = calendar_result.get("event_id")
+        except Exception as error:
+            logger.warning("Calendar event creation failed (%s)", type(error).__name__)
+            raise HTTPException(
+                status_code=503,
+                detail="Google Calendar is unavailable. Enter a Google Meet link manually or connect Google before scheduling.",
+            ) from error
+
+    # --------------------------------------------------------
+    # 7. SAVE INTERVIEW AND QUESTIONS ATOMICALLY
     # --------------------------------------------------------
 
     try:
         for question in interview_questions:
-
-            question_number = question.get(
-                "question_number"
-            )
-
-            question_text = question.get(
-                "question"
-            )
-
-            category = question.get(
-                "category"
-            )
-
-            interview_question = InterviewQuestion(
+            db.add(InterviewQuestion(
                 interview=interview,
-                question_number=question_number,
-                question=question_text,
-                category=category,
-            )
-
-            db.add(interview_question)
-
+                question_number=question.get("question_number"),
+                question=question.get("question"),
+                category=question.get("category"),
+            ))
         db.add(interview)
         db.commit()
         db.refresh(interview)
-
-        print(
-            f"[INTERVIEW] Saved {len(interview_questions)} "
-            f"questions for interview #{interview.id}"
-        )
-
+        print(f"[INTERVIEW] Saved {len(interview_questions)} questions for interview #{interview.id}")
     except Exception as error:
-
         db.rollback()
-
+        if calendar_result and calendar_result.get("event_id"):
+            try:
+                delete_interview_event(calendar_result["event_id"])
+            except Exception:
+                logger.exception("Could not remove Google Calendar event after interview save failed")
         logger.warning("Question persistence failed for interview request (%s)", type(error).__name__)
+        raise HTTPException(status_code=500, detail="Failed to save interview questions.") from error
 
-        raise HTTPException(
-            status_code=500,
-            detail=(
-                "Failed to save interview questions."
-            ),
-        )
-
-    # --------------------------------------------------------
-    # 7. CREATE GOOGLE CALENDAR EVENT + GOOGLE MEET
-    # --------------------------------------------------------
-
-    try:
-        print(
-            f"[INTERVIEW] Creating Google Calendar event "
-            f"for interview #{interview.id}..."
-        )
-
-        # IMPORTANT:
-        # create_interview_event() does NOT accept notes.
-        calendar_result = create_interview_event(
-            candidate_name=candidate_name,
-            candidate_email=candidate_email,
-            position=position,
-            scheduled_at=scheduled_at,
-            duration_minutes=interview.duration_minutes,
-        )
-
-        if not calendar_result:
-            raise RuntimeError(
-                "Google Calendar returned no result."
-            )
-
-        meet_link = calendar_result.get(
-            "meet_link"
-        )
-
-        calendar_link = calendar_result.get(
-            "calendar_link"
-        )
-
-        event_id = calendar_result.get(
-            "event_id"
-        )
-
-        if not meet_link:
-            raise RuntimeError(
-                "Google Calendar event was created "
-                "without a Google Meet link."
-            )
-
-        # ----------------------------------------------------
-        # SAVE GOOGLE MEET LINK
-        # ----------------------------------------------------
-
-        if hasattr(
-            interview,
-            "meet_link",
-        ):
-            interview.meet_link = meet_link
-
-        # ----------------------------------------------------
-        # SAVE GOOGLE CALENDAR EVENT ID
-        # ----------------------------------------------------
-
-        interview.calendar_event_id = event_id
-
-        db.commit()
-        db.refresh(interview)
-
-        print(
-            f"[INTERVIEW] Google Meet link saved: "
-            f"{meet_link}"
-        )
-
-        if calendar_link:
-            print(
-                f"[INTERVIEW] Google Calendar link: "
-                f"{calendar_link}"
-            )
-
-        # ----------------------------------------------------
-        # SEND INTERVIEW SCHEDULING EMAIL
-        # ----------------------------------------------------
-
-        scheduled_display = scheduled_at.strftime(
-            "%A, %d %B %Y at %I:%M %p"
-        )
-
-        email_subject = (
-            f"Sales Interview Scheduled - {position}"
-        )
-
-        email_body = (
-            f"Hello {candidate_name},\n\n"
-            "Your sales interview has been scheduled.\n\n"
-            "Please note: this interview will be audio-recorded for transcription and recruiter review. "
-            "If you do not consent to recording, please contact the recruiter before the interview.\n\n"
-            f"Position: {position}\n"
-            f"Date & Time: {scheduled_display} (Pakistan Time)\n"
-            f"Duration: {interview.duration_minutes} minutes\n\n"
-            f"Google Meet: {meet_link}\n\n"
-            "Please join the Google Meet link at the scheduled time.\n\n"
-            "Best regards,\n"
-            "SalesInterviewAI"
-        )
-
+    if calendar_result:
+        print(f"[INTERVIEW] Google Meet link saved: {interview.meet_link}")
+        if calendar_result.get("calendar_link"):
+            print(f"[INTERVIEW] Google Calendar link: {calendar_result['calendar_link']}")
+        # Calendar insertion already invites the attendee. A follow-up email is
+        # best-effort and cannot turn a completed booking into a failed response.
         try:
+            scheduled_display = scheduled_at.strftime("%A, %d %B %Y at %I:%M %p")
             send_email(
                 recipient_email=candidate_email,
-                subject=email_subject,
-                body=email_body,
+                subject=f"Sales Interview Scheduled - {position}",
+                body=(
+                    f"Hello {candidate_name},\n\nYour sales interview has been scheduled.\n\n"
+                    "This interview will be audio-recorded for transcription and recruiter review.\n\n"
+                    f"Position: {position}\nDate & Time: {scheduled_display} (Pakistan Time)\n"
+                    f"Duration: {interview.duration_minutes} minutes\nGoogle Meet: {interview.meet_link}\n\n"
+                    "Best regards,\nSalesInterviewAI"
+                ),
             )
-
-            print(
-                f"[INTERVIEW] Scheduling email sent to {candidate_email}"
-            )
-
         except Exception as email_error:
             logger.warning("Scheduling email failed for interview %s (%s)", interview.id, type(email_error).__name__)
-            raise HTTPException(status_code=502, detail="Interview and Meet were created, but the scheduling email could not be sent")
-
-    except HTTPException:
-        raise
-
-    except Exception as error:
-
-        db.rollback()
-
-        logger.warning("Calendar event creation failed for interview %s (%s)", interview.id, type(error).__name__)
-        raise HTTPException(status_code=502, detail="Interview was saved, but Google Calendar/Meet creation failed")
-
     # --------------------------------------------------------
     # 8. RETURN INTERVIEW
     # --------------------------------------------------------
@@ -974,5 +875,3 @@ def get_interview_questions(
         }
         for question in questions
     ]
-
-

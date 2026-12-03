@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 
 
-RUBRIC_VERSION = "sales_questions_1.2"
-EVALUATOR_VERSION = "sales_question_rubric_engine_1.2"
-EVALUATION_METHOD = "behavioral_rubric_v2"
+RUBRIC_VERSION = "sales_questions_1.3"
+EVALUATOR_VERSION = "sales_question_rubric_engine_1.3"
+EVALUATION_METHOD = "behavioral_rubric_v3"
 PASS_SCORE = None  # Automated evaluation does not make a hiring decision.
 RATING_RATIO_THRESHOLDS = {5: 0.90, 4: 0.65, 3: 0.35}
 
@@ -38,7 +38,7 @@ def _anchors(label: str, low: str, emerging: str, effective: str, strong: str) -
 
 
 COMPETENCIES: tuple[Competency, ...] = (
-    Competency("communication", "Cold-Call Opening", 15, (
+    Competency("communication", "Cold-Call Opening", 10, (
         Criterion("permission_intro", "opens with a concise introduction and reason for calling", (r"\b(?:my name is|this is)\b.{0,100}\b(?:calling|reach(?:ing)? out)\b",)),
         Criterion("relevance_hook", "gives a relevant reason to continue", (r"\b(?:noticed|saw|work with|help|calling because|reaching out because)\b.{0,140}\b(?:company|team|business|sales|customer|challenge|result)\b",)),
         Criterion("permission_based", "asks permission or checks availability", (r"\b(?:is now a bad time|do you have a minute|have I caught you at a good time|can I take|could I briefly)\b",)),
@@ -86,14 +86,13 @@ COMPETENCIES: tuple[Competency, ...] = (
         Criterion("fair_comparison", "represents competitors fairly and honestly", (r"\b(?:fair|honest|accurate|would not criticize|not assume|acknowledge their strength)\b",)),
         Criterion("checks_fit", "checks which solution best fits the customer", (r"\b(?:what matters most|how does that compare|which is more important|best fit|does that address)\b",)),
     ), _anchors("Competitor Differentiation", "dismisses the competitor or makes unsupported claims", "lists features without linking them to customer priorities", "compares relevant strengths against customer needs", "uses a fair, evidence-based comparison and confirms fit with the customer's priorities")),
-    Competency("closing_ability", "Customer Retention", 15, (
-        Criterion("onboarding", "supports a smooth handoff or onboarding", (r"\b(?:onboard|implementation|handoff|welcome|setup|training)\w*\b",)),
-        Criterion("proactive_checkins", "sets proactive check-ins", (r"\b(?:check in|check-in|follow up|regular review|business review|touch base)\b",)),
-        Criterion("measure_outcomes", "tracks satisfaction or customer outcomes", (r"\b(?:satisfaction|success metric|outcome|adoption|usage|goal|results)\b",)),
-        Criterion("resolve_issues", "responds promptly to issues and feedback", (r"\b(?:resolve|address|escalate|feedback|issue|problem|concern)\w*\b",)),
-        Criterion("grow_relationship", "identifies relevant repeat or expansion opportunities", (r"\b(?:renew|repeat business|renewal|expand|upsell|cross-sell|additional need)\w*\b",)),
-        Criterion("personalized_service", "personalizes ongoing support to customer needs", (r"\b(?:personal|tailor|adapt|customer's priorities|their needs)\w*\b",)),
-    ), _anchors("Customer Retention", "does not describe post-sale relationship care", "relies on occasional contact without a customer success plan", "describes relevant follow-up and support", "combines onboarding, proactive reviews, outcome tracking, responsive service, and fit-based repeat business")),
+    Competency("closing_ability", "Sales Closing", 15, (
+        Criterion("recognizes_buying_signals", "recognizes a buying signal or readiness to proceed", (r"\b(?:buying signal|ready to (?:move forward|start|proceed)|asked about (?:implementation|start|delivery) dates?|showed interest in (?:starting|moving forward))\b",)),
+        Criterion("asks_for_commitment", "makes a clear, appropriate ask for commitment", (r"\b(?:asked|ask|requested|sought) for (?:a )?(?:commitment|the order|the business|a decision|a signed agreement|a paid pilot)\b", r"\b(?:would you like to|shall we) (?:move forward|get started|start the pilot|sign|proceed)\b")),
+        Criterion("proposes_next_step", "proposes a specific next step", (r"\b(?:proposed|suggested|scheduled|schedule|set up|book)\b.{0,100}\b(?:demo|meeting|pilot|proposal|call|start|next step|tuesday|friday|date)\b",)),
+        Criterion("handles_final_concern", "clarifies hesitation or a final concern", (r"\b(?:hesitat\w*|holding them back|main risk|remaining concern|final concern|what was holding|asked what (?:was )?holding)\b",)),
+        Criterion("confirms_decision", "confirms the decision, timing, or agreed action", (r"\b(?:we agreed|confirmed|commit(?:ted)?|will send|coordinate the invite|follow up after|revisit on)\b",)),
+    ), _anchors("Sales Closing", "does not ask for a decision or next step", "shows interest but leaves commitment or follow-up unclear", "asks for a reasonable next step and addresses hesitation", "recognizes readiness, asks for commitment, addresses final concerns, and confirms specific agreed actions")),
 )
 
 COMPETENCY_BY_KEY = {competency.key: competency for competency in COMPETENCIES}
@@ -108,7 +107,7 @@ QUESTION_TAG_PATTERNS: dict[str, tuple[str, ...]] = {
     ),
     "objection_handling": (r"\b(?:objection\w*|concern\w*|push(?:ed)? back|rejected|reject)\b",),
     "lead_qualification": (r"\b(?:qualif\w*|discover|discovery|decision maker|stakeholder|budget|timeline|pain point|customer need|fit)\b",),
-    "closing_ability": (r"\b(?:after the sale|post.sale|repeat business|customer relationship|retain|retention|renewal|onboarding|customer success)\b",),
+    "closing_ability": (r"\b(?:close(?:d|s|ing)? (?:an? )?(?:opportunit\w*|deal|sale)|closing (?:a )?deal|buying signal|commitment|move forward|paid pilot|sales proposal|sales close)\b",),
     "persuasion": (r"\b(?:competitor|competing|alternative solution|choose our|convinc\w*|compare)\b",),
     "confidence": (r"\b(?:challeng\w*|disagre\w*|uncertain|mistake|failure|difficult feedback|pressure|behind (?:on )?(?:my )?(?:sales )?target|sales target|quota|falling behind)\b",),
 }

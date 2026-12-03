@@ -83,13 +83,8 @@ class MeetAudioRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("exact: target.deviceId", context.script)
         self.assertIn("activeTracks.push", context.script)
 
-    def test_manual_meet_helper_enables_chromium_sandbox(self):
-        helper = (
-            Path(meet_bot.__file__).resolve().parents[2]
-            / "backend"
-            / "test_meet_cc.py"
-        )
-        source = helper.read_text(encoding="utf-8")
+    def test_meet_browser_enables_chromium_sandbox(self):
+        source = Path(meet_bot.__file__).read_text(encoding="utf-8")
         self.assertIn("chromium_sandbox=True", source)
 
     async def test_microphone_diagnostics_log_permission_url_controls_and_stop_reason(self):

@@ -56,7 +56,7 @@ def _generate_fallback_questions(
         "latest_role",
         "current_role",
         "role",
-        default="the candidate's latest role",
+        default="",
     )
 
     latest_company = _get_resume_value(
@@ -64,7 +64,7 @@ def _generate_fallback_questions(
         "latest_company",
         "current_company",
         "company",
-        default="their previous company",
+        default="",
     )
 
     role_description = _get_resume_value(
@@ -72,9 +72,7 @@ def _generate_fallback_questions(
         "latest_role_description",
         "role_description",
         "responsibilities",
-        default=(
-            "the responsibilities described on your resume"
-        ),
+        default="",
     )
 
     skills = _get_resume_value(
@@ -82,9 +80,7 @@ def _generate_fallback_questions(
         "skills",
         "technical_skills",
         "key_skills",
-        default=(
-            "the skills listed on your resume"
-        ),
+        default="",
     )
 
     achievements = _get_resume_value(
@@ -92,17 +88,17 @@ def _generate_fallback_questions(
         "achievements",
         "key_achievements",
         "accomplishments",
-        default=(
-            "the achievements listed on your resume"
-        ),
+        default="",
     )
+
+    role_reference = f"your experience as a {latest_role}" if latest_role else "your previous experience"
+    company_reference = f"at {latest_company}" if latest_company else "in your most recent role"
 
     questions = [
         {
             "question_number": 1,
             "question": (
-                f"Can you describe your experience as a "
-                f"{latest_role} and how it prepared you for "
+                f"Can you describe {role_reference} and how it prepared you for "
                 f"the {position} role?"
             ),
             "category": "role_specific",
@@ -110,8 +106,7 @@ def _generate_fallback_questions(
         {
             "question_number": 2,
             "question": (
-                f"What were your main responsibilities at "
-                f"{latest_company}, particularly those related "
+                f"What were your main responsibilities {company_reference}, particularly those related "
                 f"to sales and customer interactions?"
             ),
             "category": "role_specific",
@@ -119,8 +114,7 @@ def _generate_fallback_questions(
         {
             "question_number": 3,
             "question": (
-                f"How did you approach achieving your sales "
-                f"objectives in your role as {latest_role}?"
+                f"How did you approach achieving your sales objectives {('as a ' + latest_role) if latest_role else 'in your previous experience'}?"
             ),
             "category": "role_specific",
         },
@@ -136,26 +130,23 @@ def _generate_fallback_questions(
         {
             "question_number": 5,
             "question": (
-                f"Your resume describes your responsibilities as "
-                f"'{role_description}'. Which of these responsibilities "
-                f"required the strongest sales or communication skills?"
+                f"{('Your resume describes your responsibilities as ' + repr(role_description)) if role_description else 'Which responsibilities in your past roles'} "
+                "required the strongest sales or communication skills?"
             ),
             "category": "resume_specific",
         },
         {
             "question_number": 6,
             "question": (
-                f"Your resume mentions {skills}. Can you give an "
-                "example of how you used one of these skills in "
-                "a professional situation?"
+                f"{('Your resume mentions ' + skills + '. Can you give an example of how you used one of these skills') if skills else 'What skill do you rely on most in customer conversations, and how have you used it'} in a professional situation?"
             ),
             "category": "resume_specific",
         },
         {
             "question_number": 7,
             "question": (
-                f"Looking at your experience at {latest_company}, "
-                f"which achievement or result are you most proud of, "
+                f"Looking at your experience {company_reference}, "
+                f"which {('achievement or result' if achievements else 'result')} are you most proud of, "
                 f"and what did you personally contribute to it?"
             ),
             "category": "resume_specific",

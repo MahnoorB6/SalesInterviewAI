@@ -328,6 +328,22 @@ def create_interview_event(
 
     if not meet_link:
 
+        # Do not leave an unusable attendee event behind when Google fails to
+        # provision its conference link.
+        event_id = created_event.get("id")
+        if event_id:
+            try:
+                service.events().delete(
+                    calendarId=CALENDAR_ID,
+                    eventId=event_id,
+                    sendUpdates="all",
+                ).execute()
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception(
+                    "Could not remove Google Calendar event without a Meet link"
+                )
+
         raise RuntimeError(
             "Google Calendar event was created, "
             "but Google Meet link was not generated."
@@ -348,3 +364,15 @@ def create_interview_event(
             "htmlLink"
         ),
     }
+
+
+def delete_interview_event(event_id: str) -> None:
+    """Remove a Calendar event when its matching local booking cannot be saved."""
+    if not event_id:
+        return
+    service = get_calendar_service()
+    service.events().delete(
+        calendarId=CALENDAR_ID,
+        eventId=event_id,
+        sendUpdates="all",
+    ).execute()

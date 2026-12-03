@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 def _run_alena_lifecycle_case(*, response=None, candidate_text=None, wait_error=None, timeout=False, stop_event=None):
     from unittest.mock import patch
     from app.services import elevenlabs_agent as agent
-    interview = SimpleNamespace(id=4, status="in_progress", position="Sales manager")
+    interview = SimpleNamespace(id=4, status="in_progress", position="Sales manager", recording_consent_confirmed=True)
     questions = [
         SimpleNamespace(id=31, question_number=1, question="Resume question?", category="resume"),
     ]
@@ -102,7 +102,7 @@ class InterviewExecutionTests(unittest.TestCase):
         SimpleNamespace(id=31, question_number=1, question="Resume question?", category="resume"),
         SimpleNamespace(id=32, question_number=2, question="Role question?", category="role"),
     ]
-    interview = SimpleNamespace(id=4, status="in_progress", position="Sales manager")
+    interview = SimpleNamespace(id=4, status="in_progress", position="Sales manager", recording_consent_confirmed=True)
 
     class Query:
       def __init__(self, model):
