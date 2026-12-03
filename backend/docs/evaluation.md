@@ -12,6 +12,12 @@ The seven initial weights are 15, 10, 15, 15, 15, 15, and 15 percent. The engine
 
 The phrase-pattern rubric is intentionally inspectable but has limits: it can miss paraphrases, dialects, transcription errors, and behaviors expressed in ways the configured patterns do not capture. Its ratings are evidence prompts for a recruiter, not validated measures of job performance. Do not use this version as an automated hiring gate.
 
+## Input modes and source separation
+
+Interview evaluation offers four explicit modes: transcript only; transcript plus resume; transcript plus voice recording; and transcript plus both resume and voice recording. The transcript is the only source scored by the current behavioral rubric in every mode. The evaluator never subtracts points because a resume or recording is absent, unselected, or not applicable. Competencies that were not asked or cannot be supported by an answer remain not observed and are excluded from the weighted score rather than assigned zero.
+
+In resume modes, the stored resume is available as a separate recruiter reference; it is not used to infer a behavioral rating or change the score. In voice modes, the recorded audio is available for recruiter listening and transcript review; there is no automated scoring of accent, tone, fluency, pace, or audio quality. The combined mode makes both references available but does not blend them into transcript scores. Source mode and its inclusion notes are saved in the structured evaluation run for history and review.
+
 ## Provenance and history
 
 `evaluations.structured_result` holds the currently displayed structured report. Each generation appends an `evaluation_runs` record containing the complete output and its method/version metadata. Prior runs are retained when a report is regenerated. When an old evaluation without structured provenance is regenerated, the prior legacy values are first snapshotted as `legacy_unknown`; no evidence is reconstructed for them.

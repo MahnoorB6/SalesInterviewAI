@@ -6,6 +6,7 @@ import logging
 import re
 import tempfile
 import threading
+import wave
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -52,6 +53,8 @@ TRANSCRIPT_DIR = (
     / "transcripts"
 )
 TRANSCRIPT_DIR.mkdir(parents=True, exist_ok=True)
+RECORDING_DIR = Path(__file__).resolve().parents[1] / "data" / "recordings"
+RECORDING_DIR.mkdir(parents=True, exist_ok=True)
 
 
 # --------------------------------------------------
@@ -430,6 +433,8 @@ class MeetAudioInterface(AudioInterface):
         self._output_stream = None
 
         self._input_callback = None
+        self._recording_file = None
+        self.recording_path: Path | None = None
 
         self._output_queue = queue.Queue(maxsize=self.OUTPUT_QUEUE_CHUNKS)
         self._stop_event = threading.Event()
@@ -625,6 +630,14 @@ class MeetAudioInterface(AudioInterface):
                 frames_per_buffer=self.OUTPUT_FRAMES,
             )
 
+            if self.interview_id is not None:
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                self.recording_path = RECORDING_DIR / f"interview_{self.interview_id}_{stamp}.wav"
+                self._recording_file = wave.open(str(self.recording_path), "wb")
+                self._recording_file.setnchannels(1)
+                self._recording_file.setsampwidth(2)
+                self._recording_file.setframerate(self.INPUT_RATE)
+
             print()
             print("[AUDIO ROUTE] Configuration opened successfully.")
             print(
@@ -757,6 +770,11 @@ class MeetAudioInterface(AudioInterface):
                     -32768,
                     32767,
                 ).astype(np.int16)
+
+                # Save the same 16 kHz mono speech signal used by the
+                # interview agent; this keeps long WAV recordings manageable.
+                if self._recording_file is not None:
+                    self._recording_file.writeframesraw(resampled.tobytes())
 
                 self._input_chunks += 1
 
@@ -1204,6 +1222,26 @@ class MeetAudioInterface(AudioInterface):
                     },
                 )
 
+        if self._recording_file is not None:
+            try:
+                self._recording_file.close()
+                if self.recording_path and self.recording_path.is_file() and self.recording_path.stat().st_size > 44:
+                    db = SessionLocal()
+                    try:
+                        interview = db.query(Interview).filter(Interview.id == self.interview_id).first()
+                        if interview:
+                            interview.recording_path = str(self.recording_path.resolve())
+                            db.commit()
+                    finally:
+                        db.close()
+                    logger.info("Interview audio recording saved path=%s", self.recording_path.name, extra={"interview_id": self.interview_id or "-", "stage": "recording_saved"})
+                else:
+                    logger.warning("Interview audio recording contained no captured audio", extra={"interview_id": self.interview_id or "-", "stage": "recording_empty"})
+            except Exception:
+                logger.exception("Could not finalize or persist interview audio recording", extra={"interview_id": self.interview_id or "-", "stage": "recording_finalize"})
+            finally:
+                self._recording_file = None
+
         with self._stop_lock:
             if self._pa is audio:
                 self._input_stream = None
@@ -1296,6 +1334,9 @@ def run_alena(
 
         if not interview:
             raise ValueError(f"Interview {interview_id} not found.")
+
+        if not interview.recording_consent_confirmed:
+            raise ValueError("Interview audio recording requires candidate consent confirmation before the session can start.")
 
         if interview.status != InterviewStatus.IN_PROGRESS.value:
             raise ValueError(

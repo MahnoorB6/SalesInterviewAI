@@ -1,0 +1,6 @@
+backend/.env
+backend/app/data/recordings/
+backend/app/data/transcripts/
+backend/data/resumes/
+backend/data/recordings/
+backend/playwright_profile/

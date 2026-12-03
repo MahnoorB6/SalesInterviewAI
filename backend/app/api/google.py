@@ -3,6 +3,7 @@ from fastapi.responses import RedirectResponse
 from google_auth_oauthlib.flow import Flow
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
+from oauthlib.oauth2.rfc6749.errors import InvalidGrantError
 import os
 import secrets
 import time
@@ -156,13 +157,26 @@ def google_callback(request: Request):
 
     except HTTPException:
         raise
-    except Exception:
+    except InvalidGrantError as error:
         import logging
-        logging.getLogger(__name__).warning("Google OAuth callback failed (%s)", type(error).__name__)
+        logging.getLogger(__name__).warning(
+            "Google OAuth authorization code was rejected (%s). Restart sign-in and verify the configured redirect URI.",
+            type(error).__name__,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Google rejected this sign-in code because it expired, was already used, or did not match the configured OAuth client. "
+                "Start sign-in again. If it repeats, make sure Google Cloud's authorized redirect URI exactly matches GOOGLE_REDIRECT_URI."
+            ),
+        ) from error
+    except Exception as error:
+        import logging
+        logging.getLogger(__name__).exception("Google OAuth callback failed (%s)", type(error).__name__)
         raise HTTPException(
             status_code=500,
             detail="Google authorization failed. Please restart sign-in.",
-        )
+        ) from error
 
 
 @router.post("/exchange")

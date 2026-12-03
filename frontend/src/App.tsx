@@ -8,6 +8,13 @@ import "./App.css"
 import { INTERVIEW_STATUSES, type InterviewStatus } from "./types"
 
 type AnyRow = Record<string, any>
+type EvaluationInputMode = "transcript_only" | "transcript_resume" | "transcript_voice" | "transcript_resume_voice"
+const evaluationInputModes: { key: EvaluationInputMode, title: string, description: string }[] = [
+  { key: "transcript_only", title: "Transcript only", description: "Score the seven sales behaviors from transcript evidence only." },
+  { key: "transcript_resume", title: "Transcript + resume", description: "Score transcript behavior; show the uploaded resume separately as recruiter context." },
+  { key: "transcript_voice", title: "Transcript + voice recording", description: "Score transcript behavior; let the recruiter listen to the recording separately." },
+  { key: "transcript_resume_voice", title: "Transcript + resume + voice", description: "Score transcript behavior and provide both supporting files separately." },
+]
 
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api"
 
@@ -147,7 +154,14 @@ function currentPage() {
   return new URLSearchParams(window.location.search).get("page") || "dashboard"
 }
 
-function GoogleGate({ onConnected }: { onConnected: (accessToken: string) => void }) {
+type Theme = "light" | "dark"
+
+function ThemeToggle({ theme, onToggle }: { theme: Theme, onToggle: () => void }) {
+  const dark = theme === "dark"
+  return <button className="theme-toggle" type="button" onClick={onToggle} aria-label={`Switch to ${dark ? "light" : "dark"} theme`} title={`Switch to ${dark ? "light" : "dark"} theme`}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{dark ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></> : <path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/>}</svg><span>{dark ? "Light" : "Dark"}</span></button>
+}
+
+function GoogleGate({ onConnected, theme, onThemeToggle }: { onConnected: (accessToken: string) => void, theme: Theme, onThemeToggle: () => void }) {
   const [busy, setBusy] = useState(false)
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState("")
@@ -179,6 +193,8 @@ function GoogleGate({ onConnected }: { onConnected: (accessToken: string) => voi
       <div className="google-gate-glow gate-glow-one" />
       <div className="google-gate-glow gate-glow-two" />
       <section className="google-gate-card">
+        <div className="gate-theme"><ThemeToggle theme={theme} onToggle={onThemeToggle}/></div>
+        <div className="gate-art"><img src="/illustrations/interview-workspace.svg" alt="Illustration of a recruiter reviewing a recorded candidate interview."/></div>
         <div className="google-gate-brand">SalesInterviewAI</div>
         <p className="google-gate-kicker">RECRUITER WORKSPACE</p>
         <h1>Connect Google</h1>
@@ -195,19 +211,22 @@ function GoogleGate({ onConnected }: { onConnected: (accessToken: string) => voi
   )
 }
 
-function Layout({ page, children, onLogout }: { page: string, children: ReactNode, onLogout: () => void }) {
+function Layout({ page, children, onLogout, theme, onThemeToggle }: { page: string, children: ReactNode, onLogout: () => void, theme: Theme, onThemeToggle: () => void }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}>
         <button className="brand brand-button" onClick={() => navigate("dashboard")}>
-          <b>SalesInterviewAI</b>
+          <span className="brand-mark" aria-hidden="true">SI</span>
+          <span className="brand-copy"><b>SalesInterviewAI</b><small>Recruiter workspace</small></span>
         </button>
+        <button className="mobile-menu-toggle" onClick={() => setMobileMenuOpen(value => !value)} aria-expanded={mobileMenuOpen} aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}>{mobileMenuOpen ? "Close menu" : "Menu"}</button>
 
         <div className="workspace-label">WORKSPACE</div>
         <nav>
           {nav.map(([label, id]) => (
-            <button key={id} onClick={() => navigate(id)} className={page === id ? "active" : ""}>
-              <span className="nav-dot" />{label}
+            <button key={id} onClick={() => { navigate(id); setMobileMenuOpen(false) }} className={page === id ? "active" : ""} aria-current={page === id ? "page" : undefined}>
+              <NavIcon id={id}/>{label}
             </button>
           ))}
         </nav>
@@ -221,9 +240,24 @@ function Layout({ page, children, onLogout }: { page: string, children: ReactNod
           <small>SalesInterviewAI · Recruiter workspace</small>
         </div>
       </aside>
-      <main className="main-content page-transition" key={page}>{children}</main>
+      {mobileMenuOpen && <button className="mobile-menu-scrim" aria-label="Close navigation menu" onClick={() => setMobileMenuOpen(false)} />}
+      <main className={`main-content page-transition page-${page}`} key={page}>
+        <div className="workspace-toolbar"><span>Recruiter workspace</span><span className="workspace-toolbar-note">Structured sales interview operations</span><ThemeToggle theme={theme} onToggle={onThemeToggle}/></div>
+        {children}
+      </main>
     </div>
   )
+}
+
+function NavIcon({ id }: { id: string }) {
+  const paths: Record<string, string> = {
+    dashboard: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    candidates: "M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 4 18.5V20m6-9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7.5a4 4 0 0 1 0 7.5m1 3h.5a4.5 4.5 0 0 1 4.5 4.5V20",
+    interviews: "M3 12h3l2-6 4 12 3-8 2 3h4",
+    schedule: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Zm3 8h3m-3 4h3",
+    evaluations: "M8 4h8l4 4v12H4V4h4Zm0 0v5h8V4m-7 11 2 2 4-5",
+  }
+  return <svg className="nav-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[id] || paths.dashboard} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>
 }
 
 function Header({ eyebrow, title, subtitle, action }: { eyebrow: string, title: string, subtitle: string, action?: React.ReactNode }) {
@@ -233,8 +267,12 @@ function Header({ eyebrow, title, subtitle, action }: { eyebrow: string, title: 
   </header>
 }
 
-function Button({ children, secondary = false, onClick }: { children: React.ReactNode, secondary?: boolean, onClick?: () => void }) {
-  return <button className={secondary ? "secondary-button" : "primary-button"} onClick={onClick}>{children}</button>
+function VisualBanner({ image, alt, eyebrow, title, details, children }: { image: string, alt: string, eyebrow: string, title: string, details: string[], children?: ReactNode }) {
+  return <section className="page-visual-banner"><div className="page-banner-copy"><span className="page-banner-eyebrow"><i aria-hidden="true"/>{eyebrow}</span><h2>{title}</h2><div className="page-banner-details">{details.map(item => <span key={item}>{item}</span>)}</div>{children && <div className="page-banner-actions">{children}</div>}</div><div className="page-banner-art"><img src={image} alt={alt}/><span className="banner-art-orbit" aria-hidden="true"/></div></section>
+}
+
+function Button({ children, secondary = false, onClick, disabled = false }: { children: React.ReactNode, secondary?: boolean, onClick?: () => void, disabled?: boolean }) {
+  return <button className={secondary ? "secondary-button" : "primary-button"} onClick={onClick} disabled={disabled}>{children}</button>
 }
 
 function Status({ value }: { value: string }) {
@@ -248,6 +286,16 @@ function PanelTitle({ title, sub }: { title: string, sub: string }) {
 
 function Chart({ children, h = 250 }: { children: ReactElement, h?: number }) {
   return <div className="chart-wrap"><ResponsiveContainer width="100%" height={h}>{children}</ResponsiveContainer></div>
+}
+
+function MetricIcon({ label }: { label: string }) {
+  const kind = label === "Candidates" ? "people" : label === "Scheduled" ? "calendar" : label === "Completed" ? "check" : "score"
+  return <span className={`metric-icon metric-icon-${kind}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d={kind === "people" ? "M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 4 18.5V20m6-9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7.5a4 4 0 0 1 0 7.5m1 3h.5a4.5 4.5 0 0 1 4.5 4.5V20" : kind === "calendar" ? "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Zm3 8h3m-3 4h3" : kind === "check" ? "M20 11.1V12a8 8 0 1 1-4.7-7.3M20 5l-9 9-3-3" : "M4 19V5m0 14h17M7 15l4-4 3 2 6-7"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
+}
+
+function CandidateAvatar({ name }: { name: string }) {
+  const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "?"
+  return <span className="candidate-avatar" aria-hidden="true">{initials}</span>
 }
 
 function Dashboard() {
@@ -304,18 +352,22 @@ function Dashboard() {
   return <>
     <Header eyebrow="RECRUITER ANALYTICS" title="Dashboard" subtitle="A visual overview of your hiring pipeline and candidate performance."
       action={<><Button secondary onClick={() => navigate("schedule")}>View schedule</Button><Button onClick={() => navigate("candidates")}>+ New candidate</Button></>} />
+    <section className="dashboard-hero" aria-label="Interview workspace shortcuts">
+      <div className="dashboard-hero-copy"><span className="hero-kicker"><i/> SALES INTERVIEW WORKSPACE</span><h2>Every conversation,<br/><em>clearer decisions.</em></h2><p>Keep candidate details, interview recordings, and transcript evidence together in one recruiter workflow.</p><div className="hero-actions"><button className="hero-primary" onClick={() => navigate("candidates")}>Explore candidates <span aria-hidden="true">→</span></button><button className="hero-secondary" onClick={() => navigate("evaluations")}>Review evaluations</button></div><div className="hero-assurance"><span aria-hidden="true">✓</span> Recruiter-led review · evidence-based rubric</div></div>
+      <div className="dashboard-hero-art"><img src="/illustrations/interview-workspace.svg" alt="Illustration of a recruiter and candidate in a video interview, with an audio waveform and checklist."/><button className="hero-float-card" onClick={() => navigate("interviews")} aria-label="Open interview records"><span className="hero-float-icon">◖</span><span><b>Interview records</b><small>Transcript + recording</small></span><span className="hero-float-arrow">↗</span></button></div>
+    </section>
     {loading && <div className="loading-state" role="status">Loading dashboard data...</div>}
     {error && <div className="error-state" role="alert">{error}<button className="secondary-button" onClick={() => void loadDashboard()}>Retry</button></div>}
     {!loading && !error && <>
     <section className="stats-grid">
-      {[[ "Candidates", vals.c, "Pipeline" ], [ "Scheduled", vals.s, "Upcoming" ], [ "Completed", vals.d, "Completed" ], [ "Average score", vals.score ? Number(vals.score).toFixed(1) : "—", "Performance" ]].map(x =>
-        <article className="stat-card" key={x[0]}><div className="stat-card-top"><span className="stat-icon">◆</span><span className="trend">{x[2]}</span></div><div className="stat-value">{x[1]}</div><div className="stat-label">{x[0]}</div><div className="stat-helper">Live database metric</div></article>
+      {[[ "Candidates", vals.c, "In pipeline" ], [ "Scheduled", vals.s, "Upcoming" ], [ "Completed", vals.d, "Interviews" ], [ "Average score", vals.score ? Number(vals.score).toFixed(1) : "—", "Evidence based" ]].map(x =>
+        <article className="stat-card" key={x[0]}><div className="stat-card-top"><span className="stat-heading"><MetricIcon label={String(x[0])}/><span className="stat-label">{x[0]}</span></span><span className="trend">{x[2]}</span></div><div className="stat-value">{x[1]}</div><div className="stat-helper">Across your recruiter workspace</div></article>
       )}
     </section>
     <section className="chart-grid">
-      <article className="panel chart-panel wide"><PanelTitle title="Interview activity" sub="Scheduled and completed interviews over time."/><Chart h={270}><LineChart data={monthly}><CartesianGrid stroke="#eee9ef" strokeDasharray="4 4" vertical={false}/><XAxis dataKey="month" axisLine={false} tickLine={false}/><YAxis allowDecimals={false} axisLine={false} tickLine={false}/><Tooltip/><Line dataKey="interviews" stroke="#8b62a1" strokeWidth={3}/><Line dataKey="completed" stroke="#d786a2" strokeWidth={3}/></LineChart></Chart></article>
-      <article className="panel chart-panel"><PanelTitle title="Interview pipeline" sub="Current status distribution."/><Chart h={270}><BarChart data={[{name:"Scheduled",v:vals.s},{name:"In progress",v:vals.i},{name:"Completed",v:vals.d}]}><CartesianGrid stroke="#eee9ef" strokeDasharray="4 4" vertical={false}/><XAxis dataKey="name" axisLine={false} tickLine={false}/><YAxis allowDecimals={false} axisLine={false} tickLine={false}/><Tooltip/><Bar dataKey="v" fill="#9b70b4" radius={[7,7,2,2]}/></BarChart></Chart></article>
-      <article className="panel chart-panel wide"><PanelTitle title="Sales competency profile" sub="Average score by evaluation criterion."/><Chart h={300}><RadarChart data={radar}><PolarGrid/><PolarAngleAxis dataKey="subject" tick={{fontSize:9}}/><Radar dataKey="score" stroke="#9b70b4" fill="#c9a6d7" fillOpacity={.55}/><Tooltip/></RadarChart></Chart></article>
+      <article className="panel chart-panel wide"><PanelTitle title="Interview activity" sub="Scheduled and completed interviews over time."/><Chart h={270}><LineChart data={monthly}><CartesianGrid stroke="#e8ebf1" strokeDasharray="4 4" vertical={false}/><XAxis dataKey="month" axisLine={false} tickLine={false}/><YAxis allowDecimals={false} axisLine={false} tickLine={false}/><Tooltip/><Line dataKey="interviews" stroke="#4f46e5" strokeWidth={3}/><Line dataKey="completed" stroke="#0e9f6e" strokeWidth={3}/></LineChart></Chart></article>
+      <article className="panel chart-panel"><PanelTitle title="Interview pipeline" sub="Current status distribution."/><Chart h={270}><BarChart data={[{name:"Scheduled",v:vals.s},{name:"In progress",v:vals.i},{name:"Completed",v:vals.d}]}><CartesianGrid stroke="#e8ebf1" strokeDasharray="4 4" vertical={false}/><XAxis dataKey="name" axisLine={false} tickLine={false}/><YAxis allowDecimals={false} axisLine={false} tickLine={false}/><Tooltip/><Bar dataKey="v" fill="#6258e8" radius={[7,7,2,2]}/></BarChart></Chart></article>
+      <article className="panel chart-panel wide"><PanelTitle title="Sales competency profile" sub="Average score by evaluation criterion."/><Chart h={300}><RadarChart data={radar}><PolarGrid/><PolarAngleAxis dataKey="subject" tick={{fontSize:9}}/><Radar dataKey="score" stroke="#4f46e5" fill="#a5a3f5" fillOpacity={.48}/><Tooltip/></RadarChart></Chart></article>
       <article className="panel"><PanelTitle title="Evaluation criteria" sub="Criteria are based on the seven sales interview questions."/><div className="criteria-list">{criteria.map(([n,d])=><div className="criteria-row" key={n}><b>{n}</b><span>{d}</span></div>)}</div></article>
     </section>
     </>}
@@ -439,7 +491,8 @@ function Candidates() {
 
   const filtered = rows.filter(x => JSON.stringify(x).toLowerCase().includes(q.toLowerCase()))
   return <>
-    <Header eyebrow="TALENT PIPELINE" title="Candidates" subtitle="Manage candidates, resumes and interview readiness." action={<><button className="secondary-button" onClick={() => navigate("schedule")}>Schedule interview</button><button className="primary-button" onClick={() => { setSuccess(""); setShowForm(true) }}>{createdCandidateId ? "Finish resume upload" : "+ Add Candidate"}</button></>} />
+    <Header eyebrow="TALENT PIPELINE" title="Candidates" subtitle="People, profiles, interviews." action={<><button className="secondary-button" onClick={() => navigate("schedule")}>Schedule interview</button><button className="primary-button" onClick={() => { setSuccess(""); setShowForm(true) }}>{createdCandidateId ? "Finish resume upload" : "+ Add Candidate"}</button></>} />
+    <VisualBanner image="/illustrations/candidate-pipeline.svg" alt="Candidate profile card with resume and sales experience." eyebrow="CANDIDATE PIPELINE" title={`${rows.length} ${rows.length === 1 ? "profile" : "profiles"} in focus`} details={["Profiles", "Resumes", "Interview readiness"]}><button className="banner-action-primary" onClick={() => { setSuccess(""); setShowForm(true) }}>＋ Add profile</button><button className="banner-action-secondary" onClick={() => navigate("schedule")}>Schedule</button></VisualBanner>
     {success && <div className="candidate-alert candidate-alert-success" role="status" aria-live="polite">{success}</div>}
     {showForm && <article className="panel form-panel candidate-form-panel">
       <div className="panel-header candidate-form-heading"><div><h2>{createdCandidateId ? "Finish resume upload" : "Add candidate"}</h2><p>{createdCandidateId ? "Candidate details are saved. Upload a resume to complete the process." : "Add a candidate to your talent pipeline."}</p></div><button className="secondary-button candidate-cancel" type="button" onClick={() => setShowForm(false)} disabled={busy}>Close</button></div>
@@ -456,10 +509,10 @@ function Candidates() {
         <div className="candidate-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? (createdCandidateId ? "Uploading resume…" : "Saving candidate…") : (createdCandidateId ? "Retry resume upload" : "Create candidate")}</button><button className="secondary-button" type="button" onClick={() => setShowForm(false)} disabled={busy}>Close</button></div>
       </form>
     </article>}
-    <section className="stats-grid mini">{[["Total", rows.length], ["With resume", rows.filter(x => x.resume_uploaded).length], ["Roles", new Set(rows.map(x => x.latest_role).filter(Boolean)).size], ["Ready", "AI"]].map(x => <article className="stat-card" key={String(x[0])}><div className="stat-label">{x[0]}</div><div className="stat-value small">{x[1]}</div></article>)}</section>
-    <article className="panel table-panel"><div className="panel-header"><div><h2>Candidate directory</h2><p>Search and review your candidate pipeline.</p></div><input className="search" placeholder="Search candidates..." value={q} onChange={e => setQ(e.target.value)} /></div>
+    <section className="stats-grid mini">{[["Candidates", rows.length], ["Resume on file", rows.filter(x => x.resume_uploaded).length], ["Sales roles", new Set(rows.map(x => x.latest_role).filter(Boolean)).size], ["Resume missing", rows.filter(x => !x.resume_uploaded).length]].map(x => <article className="stat-card" key={String(x[0])}><div className="stat-label">{x[0]}</div><div className="stat-value small">{x[1]}</div></article>)}</section>
+      <article className="panel table-panel"><div className="panel-header"><div><h2>Candidate directory</h2><p>{filtered.length} profiles</p></div><input className="search" placeholder="Search candidates..." value={q} onChange={e => setQ(e.target.value)} /></div>
       {listError && <div className="candidate-alert candidate-alert-error" role="alert">Could not load candidates: {listError}<button className="candidate-retry" onClick={() => void refreshCandidates()} disabled={listLoading}>{listLoading ? "Retrying…" : "Retry"}</button></div>}
-      {listLoading && !rows.length ? <div className="candidate-list-loading" role="status">Loading candidates…</div> : <div className="table-scroll"><table><thead><tr><th>Candidate</th><th>Latest role</th><th>Company</th><th>Resume</th><th>Action</th></tr></thead><tbody>{filtered.map(x => <tr key={x.id}><td><b>{x.name || x.full_name || `Candidate #${x.id}`}</b><small>{x.email || "No email"}</small></td><td>{x.latest_role || "—"}</td><td>{x.latest_company || "—"}</td><td>{x.resume_uploaded ? <span className="pill good">Available</span> : <span className="pill">Missing</span>}</td><td><Button secondary onClick={() => navigate("schedule", `&candidate=${x.id}`)}>Schedule</Button></td></tr>)}</tbody></table>{!filtered.length && !listError && <Empty text={rows.length ? "No candidates match your search." : "No candidates yet. Add a candidate to start the pipeline."}/>}</div>}
+      {listLoading && !rows.length ? <div className="candidate-list-loading" role="status">Loading candidates…</div> : <div className="table-scroll"><table><thead><tr><th>Candidate</th><th>Latest role</th><th>Company</th><th>Resume</th><th>Action</th></tr></thead><tbody>{filtered.map(x => { const candidateName = x.name || x.full_name || `Candidate #${x.id}`; return <tr key={x.id}><td><div className="candidate-cell"><CandidateAvatar name={candidateName}/><span><b>{candidateName}</b><small>{x.email || "No email"}</small></span></div></td><td>{x.latest_role || "—"}</td><td>{x.latest_company || "—"}</td><td>{x.resume_uploaded ? <span className="pill good">Available</span> : <span className="pill">Missing</span>}</td><td><Button secondary onClick={() => navigate("schedule", `&candidate=${x.id}`)}>Schedule</Button></td></tr>})}</tbody></table>{!filtered.length && !listError && <Empty visual="candidate" text={rows.length ? "No candidates match your search." : "No candidates yet. Add a candidate to start the pipeline."}/>}</div>}
     </article>
   </>
 }
@@ -472,6 +525,9 @@ function Interviews() {
   const [transcript, setTranscript] = useState<{ interviewId: number, content: string } | null>(null)
   const [transcriptLoading, setTranscriptLoading] = useState<number | null>(null)
   const [transcriptError, setTranscriptError] = useState("")
+  const [recording, setRecording] = useState<{ interviewId: number, url: string } | null>(null)
+  const [recordingLoading, setRecordingLoading] = useState<number | null>(null)
+  const [recordingError, setRecordingError] = useState("")
   const loadInterviews = useCallback(async () => {
     setLoading(true)
     setError("")
@@ -497,17 +553,32 @@ function Interviews() {
       setTranscriptLoading(null)
     }
   }
+  async function playRecording(interviewId: number) {
+    setRecordingLoading(interviewId)
+    setRecordingError("")
+    try {
+      const response = await fetch(`${API}/interviews/${interviewId}/recording`, { headers: authHeaders() })
+      if (!response.ok) throw new Error(response.status === 401 ? "Your session has expired. Please sign in again." : response.status === 404 ? "Audio recording is not available." : "Could not load the audio recording.")
+      const url = URL.createObjectURL(await response.blob())
+      setRecording(current => { if (current) URL.revokeObjectURL(current.url); return { interviewId, url } })
+    } catch (e) {
+      setRecordingError(e instanceof Error ? e.message : "Could not load the audio recording.")
+    } finally { setRecordingLoading(null) }
+  }
   const data = filter === "all" ? rows : rows.filter(x => x.status === filter)
   return <>
-    <Header eyebrow="INTERVIEW OPERATIONS" title="Interviews" subtitle="Monitor every scheduled and completed AI interview." action={<Button onClick={() => navigate("schedule")}>+ Schedule interview</Button>} />
+    <Header eyebrow="INTERVIEW OPERATIONS" title="Interviews" subtitle="Sessions, recordings, transcripts." action={<Button onClick={() => navigate("schedule")}>+ Schedule interview</Button>} />
+    <VisualBanner image="/illustrations/interview-recording.svg" alt="Recorded interview audio waveform." eyebrow="SESSION ACTIVITY" title={`${rows.length} interview${rows.length === 1 ? "" : "s"}`} details={[`${rows.filter(x => x.status === "scheduled").length} scheduled`, `${rows.filter(x => x.status === "in_progress").length} live`, `${rows.filter(x => x.recording_available).length} recordings`]}><button className="banner-action-primary" onClick={() => setFilter("completed")}>Review completed</button><button className="banner-action-secondary" onClick={() => navigate("schedule")}>＋ Schedule</button></VisualBanner>
     <div className="filter-tabs">{["all", ...INTERVIEW_STATUSES].map(x => <button className={filter === x ? "selected" : ""} onClick={() => setFilter(x as InterviewStatus | "all")} key={x}>{x.replace("_"," ")}</button>)}</div>
-    <article className="panel table-panel"><PanelTitle title="Interview pipeline" sub={`${data.length} interviews in this view.`} />
+    <article className="panel table-panel"><PanelTitle title="Interview pipeline" sub={`${data.length} sessions · transcripts and saved audio are available from each record.`} />
     {loading && <div className="loading-state" role="status">Loading interviews...</div>}
     {error && <div className="error-state" role="alert">{error}<button className="secondary-button" onClick={() => void loadInterviews()} disabled={loading}>Retry</button></div>}
-    {!loading && !error && <div className="table-scroll"><table><thead><tr><th>Candidate</th><th>Scheduled</th><th>Status</th><th>Meet</th><th>Evaluation</th><th>Transcript</th></tr></thead><tbody>{data.map(x => <tr key={x.id}><td><b>{x.candidate_name || x.candidate?.name || `Candidate #${x.candidate_id}`}</b><small>Interview #{x.id}</small></td><td>{x.scheduled_at ? new Date(x.scheduled_at).toLocaleString() : "—"}</td><td><Status value={x.status}/></td><td>{x.meet_link ? <a className="link" href={x.meet_link} target="_blank" rel="noreferrer">Open Meet</a> : "—"}</td><td><Button secondary onClick={() => navigate("evaluations", `&interview=${x.id}`)}>Evaluate</Button></td><td>{x.transcript_available ? <button className="text-button" onClick={() => void viewTranscript(Number(x.id))} disabled={transcriptLoading === Number(x.id)}>{transcriptLoading === Number(x.id) ? "Loading..." : "View transcript"}</button> : "—"}</td></tr>)}</tbody></table>{!data.length && <Empty text="No interviews in this status."/>}</div>}
+    {!loading && !error && <div className="table-scroll"><table><thead><tr><th>Candidate</th><th>Scheduled</th><th>Status</th><th>Meet</th><th>Evaluation</th><th>Transcript</th><th>Audio recording</th></tr></thead><tbody>{data.map(x => <tr key={x.id}><td><b>{x.candidate_name || x.candidate?.name || `Candidate #${x.candidate_id}`}</b><small>Interview #{x.id}</small></td><td>{x.scheduled_at ? new Date(x.scheduled_at).toLocaleString() : "—"}</td><td><Status value={x.status}/></td><td>{x.meet_link ? <a className="link" href={x.meet_link} target="_blank" rel="noreferrer">Open Meet</a> : "—"}</td><td><Button secondary onClick={() => navigate("evaluations", `&interview=${x.id}`)}>Evaluate</Button></td><td>{x.transcript_available ? <button className="text-button" onClick={() => void viewTranscript(Number(x.id))} disabled={transcriptLoading === Number(x.id)}>{transcriptLoading === Number(x.id) ? "Loading..." : "View transcript"}</button> : "—"}</td><td>{x.recording_available ? <button className="text-button" onClick={() => void playRecording(Number(x.id))} disabled={recordingLoading === Number(x.id)}>{recordingLoading === Number(x.id) ? "Loading..." : "Play recording"}</button> : "Pending"}</td></tr>)}</tbody></table>{!data.length && <Empty visual="interview" text="No interviews in this status."/>}</div>}
     {transcriptError && <div className="error-state" role="alert">{transcriptError}<button className="secondary-button" onClick={() => setTranscriptError("")}>Dismiss</button></div>}
+    {recordingError && <div className="error-state" role="alert">{recordingError}<button className="secondary-button" onClick={() => setRecordingError("")}>Dismiss</button></div>}
     </article>
     {transcript && <div className="modal-backdrop" onClick={() => setTranscript(null)}><section className="modal transcript-modal" role="dialog" aria-modal="true" aria-labelledby="transcript-title" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">INTERVIEW TRANSCRIPT</span><h2 id="transcript-title">Interview #{transcript.interviewId}</h2></div><button aria-label="Close transcript" onClick={() => setTranscript(null)}>×</button></div><pre className="transcript-body">{transcript.content || "The transcript is empty."}</pre></section></div>}
+    {recording && <div className="modal-backdrop" onClick={() => { URL.revokeObjectURL(recording.url); setRecording(null) }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="recording-title" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">RECORDED INTERVIEW AUDIO</span><h2 id="recording-title">Interview #{recording.interviewId}</h2></div><button aria-label="Close recording" onClick={() => { URL.revokeObjectURL(recording.url); setRecording(null) }}>×</button></div><p className="recording-note">Audio captured from the Meet speaker loopback.</p><audio controls autoPlay src={recording.url} className="recording-player">Your browser cannot play this WAV file.</audio></section></div>}
   </>
 }
 
@@ -518,6 +589,7 @@ function Schedule() {
   const [time, setTime] = useState("10:00")
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
+  const [recordingConsent, setRecordingConsent] = useState(false)
   const [candidatesLoading, setCandidatesLoading] = useState(true)
   const [candidatesError, setCandidatesError] = useState("")
   const loadCandidates = useCallback(async () => {
@@ -534,13 +606,16 @@ function Schedule() {
   }, [])
   useEffect(() => { void loadCandidates() }, [loadCandidates])
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setMsg("")
-    try { await post("/interviews/", { candidate_id: Number(candidate), scheduled_at: `${date}T${time}:00` }); setMsg("Interview scheduled successfully.") }
+    e.preventDefault(); setMsg("")
+    if (!recordingConsent) { setMsg("Confirm that the candidate has been informed about recording and consented before scheduling."); return }
+    setBusy(true)
+    try { await post("/interviews/", { candidate_id: Number(candidate), scheduled_at: `${date}T${time}:00`, recording_consent_confirmed: recordingConsent }); setMsg("Interview scheduled successfully. The candidate has been notified that audio recording will take place.") }
     catch (e: any) { setMsg(e.message || "Could not schedule the interview.") }
     finally { setBusy(false) }
   }
   return <>
-    <Header eyebrow="INTERVIEW SCHEDULE" title="Schedule" subtitle="Create an interview and let the workflow handle the Google Meet session."/>
+    <Header eyebrow="INTERVIEW SCHEDULE" title="Schedule" subtitle="Book the conversation. Consent first."/>
+    <VisualBanner image="/illustrations/mode-complete.svg" alt="Candidate profile and interview recording combined in one review workflow." eyebrow="FROM INVITE TO REVIEW" title="A guided interview workflow" details={["Meet link", "Audio recording", "Transcript review"]}><button className="banner-action-secondary" onClick={() => navigate("candidates")}>View candidates</button></VisualBanner>
     <div className="schedule-layout"><article className="panel form-panel"><PanelTitle title="New interview" sub="Choose a candidate and interview time."/>
       {candidatesLoading && <div className="loading-state" role="status">Loading candidates...</div>}
       {candidatesError && <div className="error-state" role="alert">{candidatesError}<button className="secondary-button" type="button" onClick={() => void loadCandidates()} disabled={candidatesLoading}>Retry</button></div>}
@@ -548,9 +623,11 @@ function Schedule() {
       <form onSubmit={submit}><label>Candidate<select value={candidate} onChange={e => setCandidate(e.target.value)} required disabled={candidatesLoading || Boolean(candidatesError) || !cands.length}><option value="">Select candidate</option>{cands.map(x => <option value={x.id} key={x.id}>{x.name || x.full_name || `Candidate #${x.id}`}</option>)}</select></label>
       <p className="candidate-file-note">Need to add a new candidate or upload their resume? <button className="text-button" type="button" onClick={() => navigate("candidates", "&add=1")}>Add candidate / upload resume</button></p>
       <label>Date<input type="date" value={date} onChange={e => setDate(e.target.value)} required/></label><label>Time<input type="time" value={time} onChange={e => setTime(e.target.value)} required/></label>
-      <div className="schedule-summary"><b>Workflow</b><span>Google Calendar → Meet link → Alena interview → evaluation</span></div>
+      <label className="recording-consent"><input type="checkbox" checked={recordingConsent} onChange={e => setRecordingConsent(e.target.checked)} required/><span>I have informed the candidate that the interview will be audio-recorded and confirmed their consent.</span></label>
+      <p className="candidate-file-note">The candidate will also receive an email notice. Recording begins when the live interview starts; recruiters can play the saved WAV from the Interviews page.</p>
+      <div className="schedule-summary"><b>Workflow</b><span>Google Calendar → Meet link → audio recording + Alena interview → transcript and evaluation</span></div>
       <button className="primary-button full" disabled={busy || candidatesLoading || Boolean(candidatesError) || !cands.length}>{busy ? "Scheduling..." : "Schedule interview"}</button>{msg && <div className="notice">{msg}</div>}</form>
-    </article><article className="panel"><PanelTitle title="Scheduling checklist" sub="What happens after you schedule."/><div className="steps">{["Candidate is attached to the interview","Calendar event and Meet link are created","Scheduler starts the Meet bot at interview time","Alena conducts the interview","Transcript and evaluation become available"].map((x,i) => <div className="step" key={x}><span>{i+1}</span><div><b>{x}</b><small>Automated workflow</small></div></div>)}</div></article></div>
+    </article><article className="panel schedule-flow-panel"><PanelTitle title="Interview flow" sub="From invite to review."/><div className="steps">{["Invite sent","Consent confirmed","Interview recorded","Transcript ready","Recruiter review"].map((x,i) => <div className="step" key={x}><span>{i+1}</span><div><b>{x}</b><small>{["Calendar + Meet","Before scheduling","Audio saved","Evidence prepared","Human decision"][i]}</small></div></div>)}</div><img className="schedule-flow-art" src="/illustrations/interview-workspace.svg" alt="Illustration of the candidate and recruiter speaking during a recorded video interview."/><button className="schedule-flow-link" type="button" onClick={() => navigate("interviews")}>Explore interview records <span>↗</span></button></article></div>
   </>
 }
 
@@ -558,6 +635,8 @@ function Evaluations() {
   const [evaluations, setEvaluations] = useState<AnyRow[]>([])
   const [interviews, setInterviews] = useState<AnyRow[]>([])
   const [selected, setSelected] = useState<AnyRow | null>(null)
+  const [candidateFileInterviewId, setCandidateFileInterviewId] = useState<number | null>(null)
+  const [evaluationInputMode, setEvaluationInputMode] = useState<EvaluationInputMode>("transcript_only")
   const [pendingInterview, setPendingInterview] = useState<AnyRow | null>(null)
   const [mode, setMode] = useState<"pending" | "history">("pending")
   const [message, setMessage] = useState("")
@@ -609,6 +688,7 @@ function Evaluations() {
   )
   function startNewEvaluation() {
     setMode("pending")
+    setEvaluationInputMode("transcript_only")
     setMessage("")
     setGenerationError("")
     setResumeFile(null)
@@ -622,6 +702,17 @@ function Evaluations() {
       return
     }
     setMessage("No completed interviews are waiting for evaluation. Complete an interview with an available transcript first.")
+  }
+  function startEvaluationWithMode(inputMode: EvaluationInputMode) {
+    setEvaluationInputMode(inputMode)
+    setMessage("")
+    setGenerationError("")
+    setMode("pending")
+    if (!pending.length) {
+      setMessage("No completed interviews are waiting for evaluation. This mode needs an existing interview transcript and any selected supporting files.")
+      return
+    }
+    setMessage("Select a completed interview from the list below for this input mode.")
   }
   async function uploadPendingResume() {
     const candidateId = Number(pendingInterview?.candidate_id)
@@ -639,6 +730,7 @@ function Evaluations() {
     setResumeUploadMessage("")
     try {
       await uploadCandidateResume(candidateId, resumeFile)
+      setPendingInterview(current => current ? { ...current, resume_available: true } : current)
       setResumeFile(null)
       setResumeUploadMessage("Resume uploaded to this candidate’s profile.")
     } catch (error) {
@@ -689,14 +781,14 @@ function Evaluations() {
     }
   }, [requestedInterviewId, requestedInterviewHandled, loading, evaluationsError, interviewsError, evaluations, interviews])
 
-  async function generate(interviewId: number) {
+  async function generate(interviewId: number, inputMode: EvaluationInputMode = evaluationInputMode) {
     if (!Number.isInteger(interviewId) || interviewId <= 0) return
     setGeneratingId(interviewId)
     setGenerationError("")
     setMessage("")
     try {
-      setMessage("Generating evaluation from the interview transcript...")
-      const result = await post(`/evaluations/${interviewId}/generate`, {})
+      setMessage("Evaluating transcript evidence with the selected source option...")
+      const result = await post(`/evaluations/${interviewId}/generate?input_mode=${inputMode}`, {})
       await load()
       setPendingInterview(null)
       setMode("history")
@@ -725,7 +817,14 @@ function Evaluations() {
   }
 
   return <>
-    <Header eyebrow="AI ASSESSMENT" title="Evaluations" subtitle="Evaluate completed interviews using the standardized SalesInterviewAI rubric." action={<><Button secondary onClick={() => transcriptFileRef.current?.click()}>{transcriptUploadBusy ? "Evaluating transcript..." : "Evaluate transcript file"}</Button><input ref={transcriptFileRef} type="file" accept=".txt,text/plain" hidden onChange={event => void analyzeTranscriptFile(event.target.files?.[0])}/><Button onClick={startNewEvaluation}>+ New evaluation</Button></>} />
+    <Header eyebrow="SALES INTERVIEW REVIEW" title="Evaluations" subtitle="Choose your evidence. Review the rubric." action={<><Button onClick={startNewEvaluation}>+ New evaluation</Button></>} />
+    <input ref={transcriptFileRef} type="file" accept=".txt,text/plain" hidden onChange={event => void analyzeTranscriptFile(event.target.files?.[0])}/>
+    <section className="evaluation-paths" aria-label="Evaluation input options">
+      <article className="panel evaluation-path"><div className="evaluation-path-art"><img src="/illustrations/mode-transcript.svg" alt="" aria-hidden="true"/><span>TRANSCRIPT EVIDENCE</span></div><span className="eyebrow">OPTION 1</span><h2>Transcript only</h2><p>Scores transcript answers. Missing files never lower the score.</p><Button secondary onClick={() => transcriptFileRef.current?.click()} disabled={transcriptUploadBusy}>{transcriptUploadBusy ? "Evaluating..." : "Upload transcript"}</Button></article>
+      <article className="panel evaluation-path"><div className="evaluation-path-art"><img src="/illustrations/mode-resume.svg" alt="" aria-hidden="true"/><span>PROFILE CONTEXT</span></div><span className="eyebrow">OPTION 2</span><h2>Transcript + resume</h2><p>Resume adds recruiter context; it does not change rubric points.</p><Button secondary onClick={() => startEvaluationWithMode("transcript_resume")}>Choose interview</Button></article>
+      <article className="panel evaluation-path"><div className="evaluation-path-art"><img src="/illustrations/mode-recording.svg" alt="" aria-hidden="true"/><span>RECORDING PLAYBACK</span></div><span className="eyebrow">OPTION 3</span><h2>Transcript + voice recording</h2><p>Listen to the saved recording. Vocal traits are not scored.</p><Button secondary onClick={() => startEvaluationWithMode("transcript_voice")}>Choose interview</Button></article>
+      <article className="panel evaluation-path"><div className="evaluation-path-art"><img src="/illustrations/mode-complete.svg" alt="" aria-hidden="true"/><span>ALL SOURCES TOGETHER</span></div><span className="eyebrow">OPTION 4</span><h2>Transcript + resume + voice</h2><p>Transcript is scored; resume and recording stay separate.</p><Button secondary onClick={() => startEvaluationWithMode("transcript_resume_voice")}>Choose interview</Button></article>
+    </section>
     <div className="evaluation-tabs">
       <button className={mode === "pending" ? "selected" : ""} onClick={() => setMode("pending")}>Pending evaluation <b>{pending.length}</b></button>
       <button className={mode === "history" ? "selected" : ""} onClick={() => setMode("history")}>Evaluation history <b>{evaluations.length}</b></button>
@@ -738,13 +837,13 @@ function Evaluations() {
     {!loading && mode === "pending" && !evaluationsError && !interviewsError ? <article className="panel table-panel">
       <PanelTitle title="Interviews awaiting evaluation" sub="Completed interviews without an evaluation are shown here."/>
       <div className="table-scroll"><table><thead><tr><th>Candidate</th><th>Interview</th><th>Completed</th><th>Action</th></tr></thead><tbody>
-        {pending.map(x => <tr key={x.id}><td><b>{x.candidate_name || x.candidate?.name || `Candidate #${x.candidate_id}`}</b><small>Interview #{x.id}</small></td><td>{x.position || "Sales interview"}</td><td>{x.completed_at ? new Date(x.completed_at).toLocaleString() : "Completed"}</td><td><Button onClick={() => generate(Number(x.id))}>Evaluate</Button></td></tr>)}
-      </tbody></table>{!pending.length && <Empty text="No interviews are waiting for evaluation."/>}</div>
+        {pending.map(x => <tr key={x.id}><td><b>{x.candidate_name || x.candidate?.name || `Candidate #${x.candidate_id}`}</b><small>Interview #{x.id}</small></td><td>{x.position || "Sales interview"}</td><td>{x.completed_at ? new Date(x.completed_at).toLocaleString() : "Completed"}</td><td><Button onClick={() => setPendingInterview(x)}>Choose evaluation mode</Button></td></tr>)}
+      </tbody></table>{!pending.length && <Empty visual="interview" text="No interviews are waiting for evaluation."/>}</div>
     </article> : !loading && mode === "history" && !evaluationsError ? <article className="panel table-panel">
       <PanelTitle title="Evaluation history" sub="Open any completed evaluation for the full report."/>
-      <div className="table-scroll"><table><thead><tr><th>Interview</th><th>Candidate</th><th>Score</th><th>Result</th><th>Recruiter review</th><th>Action</th></tr></thead><tbody>
-        {evaluations.map(x => <tr key={x.id}><td>#{x.interview_id}</td><td><b>{x.candidate_name || "Candidate evaluation"}</b></td><td><strong>{x.overall_score ?? "—"}/100</strong></td><td><Status value={x.evaluation_status || x.result || "pending"}/></td><td>{x.recruiter_status || "pending"}</td><td><Button secondary onClick={() => openDetails(x)}>View report</Button></td></tr>)}
-      </tbody></table>{!evaluations.length && <Empty text="No evaluations available yet."/>}</div>
+      <div className="table-scroll"><table><thead><tr><th>Interview</th><th>Candidate</th><th>Score</th><th>Result</th><th>Recruiter review</th><th>Candidate file</th><th>Action</th></tr></thead><tbody>
+        {evaluations.map(x => <tr key={x.id}><td>#{x.interview_id}</td><td><b>{x.candidate_name || "Candidate evaluation"}</b></td><td><strong>{x.overall_score ?? "—"}/100</strong></td><td><Status value={x.evaluation_status || x.result || "pending"}/></td><td>{x.recruiter_status || "pending"}</td><td><Button secondary onClick={() => setCandidateFileInterviewId(Number(x.interview_id))}>Open file</Button></td><td><Button secondary onClick={() => openDetails(x)}>View report</Button></td></tr>)}
+      </tbody></table>{!evaluations.length && <Empty visual="evaluation" text="No evaluations available yet."/>}</div>
     </article> : null}
 
     {!loading && !evaluationsError && <section className="evaluation-bottom">
@@ -752,13 +851,76 @@ function Evaluations() {
         <div className="criteria-list">{criteria.map(([n,d]) => <div className="criteria-row" key={n}><b>{n}</b><span>{d}</span></div>)}</div>
       </article>
       <article className="panel"><PanelTitle title="Competency averages" sub="Average score across evaluation history."/>
-        <Chart h={330}><RadarChart data={criteria.map(([name,,key]) => ({subject:name, score:avg(key)}))}><PolarGrid/><PolarAngleAxis dataKey="subject" tick={{fontSize:9}}/><Radar dataKey="score" stroke="#9b70b4" fill="#c9a6d7" fillOpacity={.55}/><Tooltip/></RadarChart></Chart>
+        <Chart h={430}><RadarChart data={criteria.map(([name,,key]) => ({subject:name, score:avg(key)}))}><PolarGrid stroke="var(--line)"/><PolarAngleAxis dataKey="subject" tick={{fontSize:11,fill:"var(--muted)"}}/><Radar dataKey="score" stroke="var(--accent)" fill="var(--accent)" fillOpacity={.24}/><Tooltip/></RadarChart></Chart>
       </article>
     </section>}
 
     {selected && <EvaluationModal data={selected} onClose={() => setSelected(null)} />}
-    {pendingInterview && <div className="modal-backdrop" onClick={() => setPendingInterview(null)}><section className="modal pending-evaluation-modal" role="dialog" aria-modal="true" aria-labelledby="pending-evaluation-title" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">PENDING EVALUATION</span><h2 id="pending-evaluation-title">{pendingInterview.candidate_name || pendingInterview.candidate?.name || `Interview #${pendingInterview.id}`}</h2><p className="modal-subtitle">Interview #{pendingInterview.id} · {pendingInterview.position || "Sales interview"}</p></div><button aria-label="Close evaluation prompt" onClick={() => setPendingInterview(null)}>×</button></div><p>This interview does not have a saved evaluation yet.</p>{["completed", "interrupted"].includes(String(pendingInterview.status).toLowerCase()) && pendingInterview.transcript_available ? <p>A transcript is available, so an evaluation can be generated.</p> : <p>An evaluation can be generated after the interview is completed and its transcript is available.</p>}{generationError && <div className="candidate-alert candidate-alert-error" role="alert">Evaluation failed: {generationError}</div>}<div className="pending-resume-upload"><label htmlFor="pending-resume-file">Upload or replace this candidate’s resume</label><input id="pending-resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => { setResumeFile(event.target.files?.[0] || null); setResumeUploadMessage("") }}/><small>PDF or DOCX, up to 10 MB. Resume details personalize interview questions; they do not change this evaluation’s score.</small>{resumeUploadMessage && <p role="status">{resumeUploadMessage}</p>}<button className="secondary-button" type="button" onClick={() => void uploadPendingResume()} disabled={!resumeFile || resumeUploadBusy || !pendingInterview.candidate_id}>{resumeUploadBusy ? "Uploading resume..." : "Upload resume"}</button></div><div className="candidate-form-actions">{["completed", "interrupted"].includes(String(pendingInterview.status).toLowerCase()) && pendingInterview.transcript_available && <button className="primary-button" onClick={() => void generate(Number(pendingInterview.id))} disabled={generatingId === Number(pendingInterview.id)}>{generatingId === Number(pendingInterview.id) ? "Generating..." : "Generate evaluation"}</button>}<button className="secondary-button" onClick={() => setPendingInterview(null)}>Close</button></div></section></div>}
+    {candidateFileInterviewId && <CandidateFileModal interviewId={candidateFileInterviewId} onClose={() => setCandidateFileInterviewId(null)} />}
+    {pendingInterview && <div className="modal-backdrop" onClick={() => setPendingInterview(null)}><section className="modal pending-evaluation-modal" role="dialog" aria-modal="true" aria-labelledby="pending-evaluation-title" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">CHOOSE EVALUATION INPUTS</span><h2 id="pending-evaluation-title">{pendingInterview.candidate_name || pendingInterview.candidate?.name || `Interview #${pendingInterview.id}`}</h2><p className="modal-subtitle">Interview #{pendingInterview.id} · {pendingInterview.position || "Sales interview"}</p></div><button aria-label="Close evaluation prompt" onClick={() => setPendingInterview(null)}>×</button></div><p>This interview does not have a saved evaluation yet. Transcript answers supply the rubric score; optional sources stay separate.</p>
+      <div className="input-mode-picker">{evaluationInputModes.map(option => {
+        const needsResume = option.key === "transcript_resume" || option.key === "transcript_resume_voice"
+        const needsVoice = option.key === "transcript_voice" || option.key === "transcript_resume_voice"
+        const unavailable = (needsResume && !pendingInterview.resume_available) || (needsVoice && !pendingInterview.recording_available)
+        return <button type="button" key={option.key} className={evaluationInputMode === option.key ? "selected" : ""} disabled={unavailable} onClick={() => setEvaluationInputMode(option.key)}><b>{option.title}</b><span>{option.description}</span>{unavailable && <small>Required file is not available</small>}</button>
+      })}</div>{["completed", "interrupted"].includes(String(pendingInterview.status).toLowerCase()) && pendingInterview.transcript_available ? <p>A transcript is available, so an evaluation can be generated.</p> : <p>An evaluation can be generated after the interview is completed and its transcript is available.</p>}{generationError && <div className="candidate-alert candidate-alert-error" role="alert">Evaluation failed: {generationError}</div>}<div className="pending-resume-upload"><label htmlFor="pending-resume-file">Upload or replace this candidate’s resume</label><input id="pending-resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => { setResumeFile(event.target.files?.[0] || null); setResumeUploadMessage("") }}/><small>PDF or DOCX, up to 10 MB. Resume is a separate recruiter reference; it does not change transcript rubric scores.</small>{resumeUploadMessage && <p role="status">{resumeUploadMessage}</p>}<button className="secondary-button" type="button" onClick={() => void uploadPendingResume()} disabled={!resumeFile || resumeUploadBusy || !pendingInterview.candidate_id}>{resumeUploadBusy ? "Uploading resume..." : "Upload resume"}</button></div><div className="candidate-form-actions">{["completed", "interrupted"].includes(String(pendingInterview.status).toLowerCase()) && pendingInterview.transcript_available && <button className="primary-button" onClick={() => void generate(Number(pendingInterview.id), evaluationInputMode)} disabled={generatingId === Number(pendingInterview.id) || !pendingInterview.transcript_available || (evaluationInputMode.includes("resume") && !pendingInterview.resume_available) || (evaluationInputMode.includes("voice") && !pendingInterview.recording_available)}>{generatingId === Number(pendingInterview.id) ? "Evaluating..." : "Generate evaluation"}</button>}<button className="secondary-button" onClick={() => setPendingInterview(null)}>Close</button></div></section></div>}
   </>
+}
+
+function CandidateFileModal({ interviewId, onClose }: { interviewId: number, onClose: () => void }) {
+  const [details, setDetails] = useState<AnyRow | null>(null)
+  const [transcript, setTranscript] = useState<string | null>(null)
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [resumeUrl, setResumeUrl] = useState<string | null>(null)
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let active = true
+    const urls: string[] = []
+    async function loadFile() {
+      try {
+        const info = await get(`/evaluations/interview/${interviewId}/details`)
+        if (!active) return
+        setDetails(info)
+        const interview = info.interview || {}
+        const candidate = info.candidate || {}
+        const fetchText = async () => {
+          if (!interview.transcript_available) return null
+          try { return await getText(`/interviews/${interviewId}/transcript`) } catch { return null }
+        }
+        const fetchBlob = async (path: string) => {
+          const response = await fetch(`${API}${path}`, { headers: authHeaders() })
+          if (!response.ok) return null
+          const url = URL.createObjectURL(await response.blob())
+          urls.push(url)
+          return url
+        }
+        const [text, audio, resume] = await Promise.all([
+          fetchText(),
+          interview.recording_available ? fetchBlob(`/interviews/${interviewId}/recording`) : Promise.resolve(null),
+          candidate.resume_available ? fetchBlob(`/candidates/${candidate.id}/resume/file`) : Promise.resolve(null),
+        ])
+        if (active) { setTranscript(text); setAudioUrl(audio); setResumeUrl(resume) }
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "Could not open this candidate file.")
+      } finally { if (active) setLoading(false) }
+    }
+    void loadFile()
+    return () => { active = false; urls.forEach(URL.revokeObjectURL) }
+  }, [interviewId])
+
+  const candidate = details?.candidate || {}
+  const interview = details?.interview || {}
+  return <div className="modal-backdrop" onClick={onClose}><section className="modal candidate-file-modal" role="dialog" aria-modal="true" aria-labelledby="candidate-file-title" onClick={e => e.stopPropagation()}>
+    <div className="modal-head"><div><span className="eyebrow">CANDIDATE INTERVIEW FILE</span><h2 id="candidate-file-title">{candidate.name || `Interview #${interviewId}`}</h2><p className="modal-subtitle">Interview #{interviewId} · {interview.position || "Sales interview"}</p></div><button aria-label="Close candidate file" onClick={onClose}>×</button></div>
+    {loading && <div className="loading-state" role="status">Loading transcript, recording, and resume...</div>}
+    {error && <div className="error-state" role="alert">{error}</div>}
+    {!loading && !error && <div className="candidate-file-sections">
+      <section><h3>Interview transcript</h3>{transcript ? <pre className="transcript-body">{transcript}</pre> : <p className="file-unavailable">No transcript is saved for this interview.</p>}</section>
+      <section><h3>Interview recording</h3>{audioUrl ? <audio controls src={audioUrl} className="recording-player">Your browser cannot play this WAV file.</audio> : <p className="file-unavailable">No audio recording is saved for this interview.</p>}</section>
+      <section><h3>Candidate resume</h3>{resumeUrl ? <a className="primary-button" href={resumeUrl} download={`candidate_${candidate.id}_resume${candidate.resume_extension || ""}`}>Download resume</a> : <p className="file-unavailable">No resume was uploaded for this candidate.</p>}</section>
+    </div>}
+  </section></div>
 }
 
 function EvaluationModal({ data, onClose }: { data: AnyRow, onClose: () => void }) {
@@ -790,7 +952,10 @@ function EvaluationModal({ data, onClose }: { data: AnyRow, onClose: () => void 
   }
 
   return <div className="modal-backdrop" onClick={onClose}><div className="modal large-modal evaluation-report-modal" role="dialog" aria-modal="true" aria-labelledby="evaluation-report-title" onClick={e => e.stopPropagation()}>
-    <div className="modal-head"><div><span className="eyebrow">EVALUATION REPORT</span><h2 id="evaluation-report-title">{data.candidate?.name || data.transcript_name || `Interview #${data.interview_id}`}</h2><p className="modal-subtitle">{data.interview_id ? `${data.position || "Sales interview"} · Interview #${data.interview_id}` : "Standalone transcript evaluation"}</p></div><button aria-label="Close evaluation report" onClick={onClose}>×</button></div>
+    <div className="modal-head"><div><span className="eyebrow">EVALUATION REPORT</span><h2 id="evaluation-report-title">{data.candidate?.name || data.transcript_name || `Interview #${data.interview_id}`}</h2><p className="modal-subtitle">{data.interview_id ? `${data.position || "Sales interview"} · Interview #${data.interview_id}` : "Standalone transcript evaluation"}{structured?.input_mode ? ` · ${evaluationInputModes.find(mode => mode.key === structured.input_mode)?.title || structured.input_mode}` : ""}</p></div><button aria-label="Close evaluation report" onClick={onClose}>×</button></div>
+    {structured?.input_mode_note && <div className="input-mode-note" role="note">{structured.input_mode_note}</div>}
+    {structured?.resume_reference && <section className="report-section source-reference"><div className="report-section-heading"><div><span className="report-label">RESUME REFERENCE · NOT SCORED</span><h3>Extracted profile context</h3></div><small>Use to understand the candidate’s background. It adds no rubric points.</small></div><p><b>Latest role:</b> {structured.resume_reference.latest_role || "Not identified"} · <b>Company:</b> {structured.resume_reference.latest_company || "Not identified"}</p><p><b>Detected skills:</b> {(structured.resume_reference.skills || []).join(", ") || "None identified"}</p><p><b>Sales experience:</b> {(structured.resume_reference.sales_experience || []).join(" · ") || "No sales experience lines extracted"}</p></section>}
+    {structured?.voice_recording_review && <div className="input-mode-note"><b>VOICE RECORDING · RECRUITER REVIEW</b><p>{structured.voice_recording_review.note} {structured.voice_recording_review.review_path}</p></div>}
     <section className="report-overview">
       <div className="report-score-card"><span className="report-label">OVERALL SCORE</span><div><strong>{data.overall_score ?? "—"}</strong><span>/ 100</span></div><Status value={data.evaluation_status || data.result || "manual"}/><small>Evidence summary for recruiter review</small></div>
       <div className="report-coverage-card"><div className="report-section-title"><div><span className="report-label">EVIDENCE COVERAGE</span><h3>{coverage?.description || "Coverage details unavailable"}</h3></div></div><div className="report-metrics"><div><strong>{coverage?.observed_count ?? "—"}<small>/{coverage?.total_competencies ?? 7}</small></strong><span>competencies observed</span></div><div><strong>{Math.round((coverage?.overall_confidence || 0) * 100)}%</strong><span>evaluation confidence</span></div><div><strong>{questionEntries.length || "—"}</strong><span>questions reviewed</span></div></div><div className="report-version">Rubric {data.rubric_version || structured?.rubric_version || "—"} · {data.evaluation_method || structured?.evaluation_method || "—"}</div></div>
@@ -826,14 +991,24 @@ function EvaluationModal({ data, onClose }: { data: AnyRow, onClose: () => void 
   </div></div>
 }
 
-function Empty({ text }: { text: string }) {
-  return <div className="empty"><div>◎</div><b>{text}</b><span>Data will appear here when the workflow has records.</span></div>
+function Empty({ text, visual = "evaluation" }: { text: string, visual?: "candidate" | "interview" | "evaluation" }) {
+  const image = visual === "candidate" ? "candidate-pipeline.svg" : visual === "interview" ? "interview-recording.svg" : "evaluation-review.svg"
+  const alt = visual === "candidate" ? "Candidate profile card illustration" : visual === "interview" ? "Interview audio recording waveform illustration" : "Transcript evidence checklist illustration"
+  return <div className={`empty empty-${visual}`}><img src={`/illustrations/${image}`} alt={alt}/><b>{text}</b><span>Data will appear here when the workflow has records.</span></div>
 }
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(Boolean(localStorage.getItem("access_token")))
   const [page, setPage] = useState(currentPage())
   const [showSplash, setShowSplash] = useState(true)
+  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem("salesinterview_theme") === "dark" ? "dark" : "light")
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem("salesinterview_theme", theme)
+  }, [theme])
+
+  const toggleTheme = () => setTheme(current => current === "light" ? "dark" : "light")
 
   useEffect(() => {
     const sync = () => setPage(currentPage())
@@ -871,7 +1046,7 @@ export default function App() {
 
   if (showSplash) return <SplashScreen />
 
-  if (!loggedIn) return <GoogleGate onConnected={loginWithGoogle} />
+  if (!loggedIn) return <GoogleGate onConnected={loginWithGoogle} theme={theme} onThemeToggle={toggleTheme} />
 
   const body =
     page === "candidates" ? <Candidates/> :
@@ -880,5 +1055,5 @@ export default function App() {
     page === "evaluations" ? <Evaluations/> :
     <Dashboard/>
 
-  return <Layout page={page} onLogout={logout}>{body}</Layout>
+  return <Layout page={page} onLogout={logout} theme={theme} onThemeToggle={toggleTheme}>{body}</Layout>
 }

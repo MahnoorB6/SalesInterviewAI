@@ -315,6 +315,7 @@ def create_evaluation(
 )
 def generate_evaluation(
     interview_id: int = Path(gt=0),
+    input_mode: Literal["transcript_only", "transcript_resume", "transcript_voice", "transcript_resume_voice"] = "transcript_only",
     db: Session = Depends(get_db),
 ):
     # ========================================================
@@ -347,6 +348,12 @@ def generate_evaluation(
                 "can be evaluated."
             ),
         )
+
+    candidate = db.query(Candidate).filter(Candidate.id == interview.candidate_id).first()
+    if input_mode in {"transcript_resume", "transcript_resume_voice"} and not (candidate and candidate.resume_path and os.path.isfile(candidate.resume_path)):
+        raise HTTPException(status_code=409, detail="This evaluation option requires an uploaded candidate resume.")
+    if input_mode in {"transcript_voice", "transcript_resume_voice"} and not (interview.recording_path and os.path.isfile(interview.recording_path)):
+        raise HTTPException(status_code=409, detail="This evaluation option requires a saved voice recording.")
 
     # ========================================================
     # CHECK TRANSCRIPT
@@ -437,6 +444,33 @@ def generate_evaluation(
             interview_questions=question_list,
             interview_status=interview_status,
         )
+        result["input_mode"] = input_mode
+        result["input_sources"] = {
+            "transcript": "scored_behavioral_evidence",
+            "resume": "reference_only" if input_mode in {"transcript_resume", "transcript_resume_voice"} else "not_included",
+            "voice_recording": "recruiter_listening_only" if input_mode in {"transcript_voice", "transcript_resume_voice"} else "not_included",
+        }
+        result["input_mode_note"] = (
+            "Only transcript evidence contributes to rubric scores. Resume content is available as a separate reference and does not add or remove points. "
+            "The voice recording is available for recruiter listening; the system does not score accent, vocal tone, fluency, or audio quality. "
+            "An unavailable or unselected source is never treated as missing candidate evidence."
+        )
+        if input_mode in {"transcript_resume", "transcript_resume_voice"}:
+            resume = candidate.resume_analysis if isinstance(candidate.resume_analysis, dict) else {}
+            result["resume_reference"] = {
+                "latest_role": resume.get("latest_role"),
+                "latest_company": resume.get("latest_company"),
+                "skills": (resume.get("skills") or [])[:12],
+                "sales_experience": (resume.get("sales_experience") or [])[:8],
+                "education": (resume.get("education") or [])[:5],
+                "note": "Extracted resume facts for recruiter context only; not included in any competency or overall score.",
+            }
+        if input_mode in {"transcript_voice", "transcript_resume_voice"}:
+            result["voice_recording_review"] = {
+                "available": True,
+                "review_path": "Open the candidate file from evaluation history to listen.",
+                "note": "Audio is not automatically scored. Do not infer competence from accent, identity, vocal tone, or audio quality.",
+            }
     except Exception:
         logger.exception("Behavioral evaluation failed for interview %s", interview_id)
         raise HTTPException(status_code=500, detail="Evaluation could not be generated")
@@ -656,6 +690,9 @@ def get_recruiter_evaluation_details(
             "name": candidate.name,
             "email": candidate.email,
             "phone": candidate.phone,
+            "resume_available": bool(candidate.resume_path),
+            "resume_filename": os.path.basename(candidate.resume_path) if candidate.resume_path else None,
+            "resume_extension": os.path.splitext(candidate.resume_path)[1].lower() if candidate.resume_path else None,
 
             "latest_role": candidate.latest_role,
 

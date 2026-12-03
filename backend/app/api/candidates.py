@@ -3,6 +3,7 @@ import uuid
 import logging
 import tempfile
 import zipfile
+import mimetypes
 
 from fastapi import (
     APIRouter,
@@ -12,6 +13,7 @@ from fastapi import (
     UploadFile,
     File,
 )
+from fastapi.responses import FileResponse
 from app.auth import get_current_user
 from sqlalchemy.orm import Session
 
@@ -277,6 +279,24 @@ async def upload_resume(candidate_id: int = Path(gt=0), file: UploadFile = File(
             os.remove(temp_path)
         if final_path and os.path.exists(final_path) and candidate.resume_path != final_path:
             os.remove(final_path)
+
+
+@router.get("/{candidate_id}/resume/file")
+def download_resume(candidate_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+    if not candidate:
+        raise HTTPException(status_code=404, detail="Candidate not found")
+    if not candidate.resume_path:
+        raise HTTPException(status_code=404, detail="No resume is available for this candidate")
+    path = os.path.realpath(candidate.resume_path)
+    root = os.path.realpath(RESUME_DIR)
+    if os.path.commonpath([root, path]) != root or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Resume file was not found")
+    media_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    extension = os.path.splitext(path)[1].lower()
+    if extension not in ALLOWED_RESUME_EXTENSIONS:
+        raise HTTPException(status_code=404, detail="Resume file type is not supported")
+    return FileResponse(path, media_type=media_type, filename=f"candidate_{candidate_id}_resume{extension}")
 
 
 # ============================================================

@@ -9,7 +9,6 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-from app.database.database import SessionLocal
 from app.models.interview import Interview
 from app.services.elevenlabs_agent import get_meet_speaker_device_name, run_alena
 from app.logging_config import (
@@ -26,28 +25,8 @@ logger.setLevel(logging.INFO)
 
 
 PROFILE_DIR = Path("playwright_profile")
-RECORDING_DIR = Path("data/recordings")
 
 PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-RECORDING_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def update_recording_path(interview_id: int, path: str):
-    """Save the Meet recording path."""
-
-    db = SessionLocal()
-
-    try:
-        interview = db.query(Interview).filter(
-            Interview.id == interview_id
-        ).first()
-
-        if interview:
-            interview.recording_path = path
-            db.commit()
-
-    finally:
-        db.close()
 
 
 async def create_browser(playwright):
@@ -235,11 +214,6 @@ async def create_browser(playwright):
         # Preserve the existing camera grant. Microphone access is granted
         # separately below and scoped to the Meet origin.
         permissions=["camera"],
-        record_video_dir=str(RECORDING_DIR),
-        record_video_size={
-            "width": 1280,
-            "height": 720,
-        },
         args=[
             "--disable-blink-features=AutomationControlled",
             "--autoplay-policy=no-user-gesture-required",
@@ -1415,19 +1389,6 @@ async def run_meet_bot(
             await leave_meet(page)
 
             print("Google Meet left.")
-
-            # Save browser recording path.
-            try:
-                video_path = await page.video.path()
-
-                if video_path:
-                    update_recording_path(
-                        interview_id,
-                        video_path,
-                    )
-
-            except Exception as error:
-                print(f"Recording path error: {error}")
 
             return alena_result
 

@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Integer, String, DateTime, ForeignKey, Text, text
+from sqlalchemy import CheckConstraint, Column, Integer, String, DateTime, ForeignKey, Text, Boolean, text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -64,6 +64,13 @@ class Interview(Base):
     recording_path = Column(
         String(500),
         nullable=True,
+    )
+
+    recording_consent_confirmed = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
     )
 
     transcript_path = Column(

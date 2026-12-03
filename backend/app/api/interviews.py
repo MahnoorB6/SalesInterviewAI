@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse
 import logging
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,9 @@ from app.schemas.interview import InterviewCreate, InterviewQuestionResponse, In
 from app.statuses import InterviewStatus, can_transition_interview
 from app.auth import get_current_user
 from app.transcripts import transcript_path_for, structured_transcript_path_for
+
+RECORDING_DIR = (os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RECORDING_DIR = os.path.join(RECORDING_DIR, "data", "recordings")
 
 # IMPORTANT:
 # Your actual file is:
@@ -176,6 +180,9 @@ def create_interview(
     7. Save Google Meet link.
     """
 
+    if not interview_data.recording_consent_confirmed:
+        raise HTTPException(status_code=422, detail="Confirm that the candidate was informed about audio recording and consented before scheduling.")
+
     # --------------------------------------------------------
     # 1. CHECK CANDIDATE
     # --------------------------------------------------------
@@ -296,6 +303,7 @@ def create_interview(
             None,
         ),
         status=InterviewStatus.SCHEDULED.value,
+        recording_consent_confirmed=interview_data.recording_consent_confirmed,
     )
 
     # --------------------------------------------------------
@@ -436,6 +444,8 @@ def create_interview(
         email_body = (
             f"Hello {candidate_name},\n\n"
             "Your sales interview has been scheduled.\n\n"
+            "Please note: this interview will be audio-recorded for transcription and recruiter review. "
+            "If you do not consent to recording, please contact the recruiter before the interview.\n\n"
             f"Position: {position}\n"
             f"Date & Time: {scheduled_display} (Pakistan Time)\n"
             f"Duration: {interview.duration_minutes} minutes\n\n"
@@ -538,6 +548,9 @@ def get_interviews(
                     None,
                 ),
                 "transcript_available": bool(interview.transcript_path),
+                "recording_available": bool(interview.recording_path),
+                "resume_available": bool(candidate and candidate.resume_path),
+                "recording_consent_confirmed": interview.recording_consent_confirmed,
                 "completed_at": getattr(
                     interview,
                     "completed_at",
@@ -594,6 +607,8 @@ def get_interview(
             None,
         ),
         "transcript_available": bool(interview.transcript_path),
+        "recording_available": bool(interview.recording_path),
+        "recording_consent_confirmed": interview.recording_consent_confirmed,
         "completed_at": getattr(
             interview,
             "completed_at",
@@ -642,6 +657,20 @@ def get_structured_interview_transcript(interview_id: int = Path(gt=0), db: Sess
     except (OSError, json.JSONDecodeError):
         logger.exception("Could not retrieve structured transcript for interview %s", interview_id)
         raise HTTPException(status_code=500, detail="Structured transcript could not be retrieved")
+
+
+@router.get("/{interview_id}/recording")
+def get_interview_recording(interview_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if not interview:
+        raise HTTPException(status_code=404, detail="Interview not found")
+    if not interview.recording_path:
+        raise HTTPException(status_code=404, detail="Audio recording is not available for this interview")
+    path = os.path.realpath(interview.recording_path)
+    root = os.path.realpath(RECORDING_DIR)
+    if os.path.commonpath([root, path]) != root or not path.lower().endswith(".wav") or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Audio recording file was not found")
+    return FileResponse(path, media_type="audio/wav", filename=f"interview_{interview_id}.wav")
 
 
 # ============================================================

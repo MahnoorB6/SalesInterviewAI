@@ -11,6 +11,7 @@ class InterviewCreate(BaseModel):
     scheduled_at: datetime
     duration_minutes: int = Field(default=30, gt=0, le=480)
     meet_link: str | None = Field(default=None, max_length=500)
+    recording_consent_confirmed: bool
 
     @field_validator("position")
     @classmethod
@@ -31,6 +32,7 @@ class InterviewResponse(BaseModel):
     meet_link: str | None
     calendar_event_id: str | None
     recording_available: bool = False
+    recording_consent_confirmed: bool = False
     transcript_available: bool = False
     notes: str | None
     created_at: datetime | None
