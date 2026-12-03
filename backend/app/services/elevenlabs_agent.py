@@ -1230,8 +1230,19 @@ class MeetAudioInterface(AudioInterface):
                     try:
                         interview = db.query(Interview).filter(Interview.id == self.interview_id).first()
                         if interview:
-                            interview.recording_path = str(self.recording_path.resolve())
+                            # Store a plain string in SQL; Path objects are not
+                            # supported by the recording_path VARCHAR column.
+                            recording_path_text = str(self.recording_path.resolve())
+                            interview.recording_path = recording_path_text
                             db.commit()
+                        else:
+                            logger.warning(
+                                "Recording exists but its interview row was not found",
+                                extra={"interview_id": self.interview_id or "-", "stage": "recording_persist"},
+                            )
+                    except Exception:
+                        db.rollback()
+                        raise
                     finally:
                         db.close()
                     logger.info("Interview audio recording saved path=%s", self.recording_path.name, extra={"interview_id": self.interview_id or "-", "stage": "recording_saved"})

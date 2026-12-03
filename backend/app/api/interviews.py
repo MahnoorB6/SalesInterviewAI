@@ -12,12 +12,13 @@ from sqlalchemy.orm import Session
 
 from app.database.database import get_db
 from app.models.interview import Interview
+from app.models.evaluation import Evaluation
 from app.models.candidate import Candidate
 from app.models.interview_question import InterviewQuestion
 from app.schemas.interview import InterviewCreate, InterviewQuestionResponse, InterviewResponse
 from app.statuses import InterviewStatus, can_transition_interview
 from app.auth import get_current_user
-from app.transcripts import transcript_path_for, structured_transcript_path_for
+from app.transcripts import TRANSCRIPT_ROOT, transcript_path_for, structured_transcript_path_for
 
 RECORDING_DIR = (os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RECORDING_DIR = os.path.join(RECORDING_DIR, "data", "recordings")
@@ -560,6 +561,52 @@ def get_interviews(
         )
 
     return results
+
+
+@router.delete("/{interview_id}")
+def delete_interview(
+    interview_id: int = Path(gt=0),
+    db: Session = Depends(get_db),
+):
+    """Delete an interview and its dependent evaluation before removing files."""
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if interview is None:
+        raise HTTPException(status_code=404, detail="Interview not found")
+
+    recording_path = interview.recording_path
+    transcript_path = transcript_path_for(interview)
+    structured_path = structured_transcript_path_for(interview)
+
+    try:
+        # Explicit deletion prevents the ORM from trying to NULL the non-null FK
+        # on evaluations if the relationship has not been loaded in this session.
+        evaluation = db.query(Evaluation).filter(Evaluation.interview_id == interview_id).first()
+        if evaluation is not None:
+            db.delete(evaluation)
+        db.delete(interview)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not delete interview %s", interview_id)
+        raise HTTPException(status_code=500, detail="Interview could not be deleted")
+
+    # Only remove local files after the database transaction succeeds.
+    paths = [recording_path, transcript_path, structured_path]
+    for path in paths:
+        if not path:
+            continue
+        try:
+            resolved = os.path.realpath(path)
+            allowed_roots = [
+                os.path.realpath(RECORDING_DIR),
+                os.path.realpath(TRANSCRIPT_ROOT),
+            ]
+            if any(os.path.commonpath([root, resolved]) == root for root in allowed_roots) and os.path.isfile(resolved):
+                os.remove(resolved)
+        except (OSError, ValueError):
+            logger.warning("Could not remove interview file for %s", interview_id, exc_info=True)
+
+    return {"message": "Interview and evaluation deleted successfully", "interview_id": interview_id}
 
 
 # ============================================================
