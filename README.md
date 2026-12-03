@@ -61,9 +61,11 @@ The Meet/audio service is an optional integration around the core transcript wor
 1. Create a PostgreSQL database and a recruiter account using the application's registration flow.
 2. In `backend`, create a `.env` file with the required settings:
 
+   Generate a unique signing key locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and paste its output into `JWT_SECRET_KEY`. Do not use a sample or commit the generated key.
+
    ```dotenv
    DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/salesinterviewai
-   JWT_SECRET_KEY=replace-with-a-random-secret-at-least-32-characters
+   JWT_SECRET_KEY=<paste-your-generated-key-here>
    FRONTEND_URL=http://localhost:5173
    CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
    COOKIE_SECURE=false

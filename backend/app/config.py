@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, field_validator
 from typing import Literal
 
 
@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:5500,http://localhost:5500"
     COOKIE_SECURE: bool = True
     RECRUITER_EMAIL_ALLOWLIST: str = ""
+
+    @field_validator("JWT_SECRET_KEY")
+    @classmethod
+    def reject_placeholder_jwt_secret(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if any(marker in normalized for marker in ("replace-with", "change-me", "your-secret", "example", "placeholder")):
+            raise ValueError("JWT_SECRET_KEY must be a unique random secret, not a placeholder")
+        return value
 
 
     # ============================================================

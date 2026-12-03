@@ -11,7 +11,6 @@ from app.models.user import User
 from sqlalchemy.orm import Session
 
 
-SECRET_KEY = settings.JWT_SECRET_KEY
 ALGORITHM = settings.JWT_ALGORITHM
 
 
@@ -57,7 +56,7 @@ def create_access_token(
 
     return jwt.encode(
         to_encode,
-        SECRET_KEY,
+        settings.JWT_SECRET_KEY,
         algorithm=ALGORITHM,
     )
 
@@ -74,7 +73,7 @@ def verify_token(token: str):
     try:
         payload = jwt.decode(
             token,
-            SECRET_KEY,
+            settings.JWT_SECRET_KEY,
             algorithms=[ALGORITHM],
         )
 

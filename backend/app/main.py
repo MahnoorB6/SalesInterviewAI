@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 
@@ -8,6 +8,7 @@ from app.api.evaluations import router as evaluations_router
 from app.api.dashboard import router as dashboard_router
 from app.api.auth import router as auth_router
 from app.api.google import router as google_router
+from app.auth import get_current_user
 
 from app.services.scheduler import start_scheduler
 
@@ -37,10 +38,15 @@ app.add_middleware(
 # ROUTERS
 # ============================================================
 
-app.include_router(candidates_router)
-app.include_router(interviews_router)
-app.include_router(evaluations_router)
-app.include_router(dashboard_router)
+# Repeat the router-level guards here as a second line of defense. This makes
+# the authentication boundary explicit at application assembly time too.
+protected_api = [Depends(get_current_user)]
+app.include_router(candidates_router, dependencies=protected_api)
+app.include_router(interviews_router, dependencies=protected_api)
+app.include_router(evaluations_router, dependencies=protected_api)
+app.include_router(dashboard_router, dependencies=protected_api)
+# Authentication and Google OAuth endpoints are intentionally public entry
+# points; they validate credentials, OAuth state, and recruiter allowlisting.
 app.include_router(auth_router)
 app.include_router(google_router)
 
