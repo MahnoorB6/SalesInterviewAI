@@ -9,6 +9,7 @@ from app.api import interviews as interview_api
 from app.models.candidate import Candidate
 from app.models.interview import Interview
 from app.schemas.interview import InterviewCreate
+from app.statuses import InterviewStatus
 
 
 QUESTIONS = [
@@ -70,6 +71,41 @@ def payload(meet_link=None):
 
 
 class InterviewSchedulingTests(unittest.TestCase):
+    def test_cancelling_interview_removes_its_calendar_event(self):
+        db = FakeDB()
+        interview = Interview(
+            id=12,
+            candidate_id=7,
+            scheduled_at=datetime(2030, 1, 1, 10, tzinfo=timezone.utc),
+            status="scheduled",
+            calendar_event_id="calendar-event-12",
+        )
+        db.rows.append(interview)
+
+        with patch.object(interview_api, "delete_interview_event") as delete_event:
+            result = interview_api.update_interview_status(InterviewStatus.CANCELLED, 12, db)
+
+        delete_event.assert_called_once_with("calendar-event-12")
+        self.assertEqual(result["status"], "cancelled")
+        self.assertFalse(result["calendar_cleanup_pending"])
+
+    def test_cancellation_succeeds_when_calendar_cleanup_fails_and_reports_it(self):
+        db = FakeDB()
+        interview = Interview(
+            id=12,
+            candidate_id=7,
+            scheduled_at=datetime(2030, 1, 1, 10, tzinfo=timezone.utc),
+            status="scheduled",
+            calendar_event_id="calendar-event-12",
+        )
+        db.rows.append(interview)
+
+        with patch.object(interview_api, "delete_interview_event", side_effect=RuntimeError("offline")):
+            result = interview_api.update_interview_status(InterviewStatus.CANCELLED, 12, db)
+
+        self.assertEqual(result["status"], "cancelled")
+        self.assertTrue(result["calendar_cleanup_pending"])
+
     def test_calendar_failure_removes_provisional_interview(self):
         db = FakeDB()
         with patch.object(interview_api, "generate_interview_questions", return_value=QUESTIONS), \

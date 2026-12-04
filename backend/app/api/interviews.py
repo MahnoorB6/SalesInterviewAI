@@ -475,6 +475,7 @@ def delete_interview(
         raise HTTPException(status_code=404, detail="Interview not found")
 
     recording_path = interview.recording_path
+    calendar_event_id = interview.calendar_event_id
     transcript_path = transcript_path_for(interview)
     structured_path = structured_transcript_path_for(interview)
 
@@ -490,6 +491,14 @@ def delete_interview(
         db.rollback()
         logger.exception("Could not delete interview %s", interview_id)
         raise HTTPException(status_code=500, detail="Interview could not be deleted")
+
+    calendar_cleanup_pending = False
+    if calendar_event_id:
+        try:
+            delete_interview_event(calendar_event_id)
+        except Exception:
+            calendar_cleanup_pending = True
+            logger.warning("Could not remove Calendar event for deleted interview %s", interview_id, exc_info=True)
 
     # Only remove local files after the database transaction succeeds.
     paths = [recording_path, transcript_path, structured_path]
@@ -507,7 +516,11 @@ def delete_interview(
         except (OSError, ValueError):
             logger.warning("Could not remove interview file for %s", interview_id, exc_info=True)
 
-    return {"message": "Interview and evaluation deleted successfully", "interview_id": interview_id}
+    return {
+        "message": "Interview and evaluation deleted successfully",
+        "interview_id": interview_id,
+        "calendar_cleanup_pending": calendar_cleanup_pending,
+    }
 
 
 # ============================================================
@@ -687,6 +700,14 @@ def update_interview_status(
     db.commit()
     db.refresh(interview)
 
+    calendar_cleanup_pending = False
+    if status_value == InterviewStatus.CANCELLED.value and interview.calendar_event_id:
+        try:
+            delete_interview_event(interview.calendar_event_id)
+        except Exception:
+            calendar_cleanup_pending = True
+            logger.warning("Could not cancel Calendar event for interview %s", interview.id, exc_info=True)
+
     return {
         "message": "Interview status updated.",
         "interview_id": interview.id,
@@ -696,6 +717,7 @@ def update_interview_status(
             "completed_at",
             None,
         ),
+        "calendar_cleanup_pending": calendar_cleanup_pending,
     }
 
 

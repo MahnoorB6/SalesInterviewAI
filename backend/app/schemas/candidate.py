@@ -16,6 +16,11 @@ class CandidateCreate(BaseModel):
             raise ValueError("Name cannot be blank")
         return value
 
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> EmailStr:
+        return str(value).strip().lower()
+
 
 class CandidateResponse(BaseModel):
     id: int

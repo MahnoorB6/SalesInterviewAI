@@ -3,9 +3,10 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.api.candidates import validate_docx_entries
+from app.api.candidates import validate_docx_entries, validate_extracted_resume_text
 from app.api.google import verified_google_email
 from app.models.human_evaluation_label import HumanEvaluationLabel
+from app.schemas.candidate import CandidateCreate
 
 
 class DataLifecycleSecurityTests(unittest.TestCase):
@@ -25,6 +26,16 @@ class DataLifecycleSecurityTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as context:
             validate_docx_entries([SimpleNamespace(filename="unrelated.xml", file_size=10)])
         self.assertEqual(context.exception.status_code, 400)
+
+    def test_resume_upload_requires_extractable_text(self):
+        with self.assertRaises(HTTPException) as context:
+            validate_extracted_resume_text(" \n ")
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertEqual(validate_extracted_resume_text("  Sales experience  "), "Sales experience")
+
+    def test_candidate_email_is_normalized(self):
+        candidate = CandidateCreate(name="Candidate", email="Recruiter@Example.com")
+        self.assertEqual(str(candidate.email), "recruiter@example.com")
 
     def test_google_email_must_be_verified(self):
         with self.assertRaises(HTTPException) as context:

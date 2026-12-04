@@ -15,10 +15,12 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from app.auth import get_current_user
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
 from app.models.candidate import Candidate
+from app.models.interview import Interview
 from app.schemas.candidate import (
     CandidateCreate,
     CandidateResponse,
@@ -32,6 +34,8 @@ from app.services.resume_parser import (
 from app.services.resume_analyzer import (
     analyze_resume,
 )
+from app.services.google_calendar import delete_interview_event
+from app.transcripts import TRANSCRIPT_ROOT, transcript_path_for, structured_transcript_path_for
 
 
 router = APIRouter(
@@ -48,6 +52,11 @@ router = APIRouter(
 RESUME_DIR = os.path.join(
     "data",
     "resumes",
+)
+RECORDING_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data",
+    "recordings",
 )
 
 os.makedirs(
@@ -79,6 +88,38 @@ def validate_docx_entries(entries: list[zipfile.ZipInfo]) -> None:
         raise HTTPException(status_code=413, detail="DOCX expands beyond the allowed document size.")
 
 
+def validate_extracted_resume_text(
+    resume_text: str | None,
+) -> str:
+    if not isinstance(resume_text, str) or not resume_text.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="No readable text was found in this resume. Upload a text-based PDF or DOCX; scanned image resumes are not supported.",
+        )
+    return resume_text.strip()
+
+
+def remove_file_within_root(
+    path: str | os.PathLike | None,
+    root: str | os.PathLike,
+) -> bool:
+    if not path:
+        return False
+    try:
+        resolved_path = os.path.realpath(path)
+        resolved_root = os.path.realpath(root)
+        if (
+            os.path.commonpath([resolved_root, resolved_path]) != resolved_root
+            or not os.path.isfile(resolved_path)
+        ):
+            return False
+        os.remove(resolved_path)
+        return True
+    except (OSError, ValueError):
+        logger.warning("Could not remove file under %s", root, exc_info=True)
+        return False
+
+
 # ============================================================
 # CREATE CANDIDATE
 # ============================================================
@@ -93,7 +134,7 @@ def create_candidate(
 ):
     existing_candidate = (
         db.query(Candidate)
-        .filter(Candidate.email == candidate.email)
+        .filter(func.lower(Candidate.email) == str(candidate.email).lower())
         .first()
     )
 
@@ -189,7 +230,7 @@ def update_candidate(
     duplicate = (
         db.query(Candidate)
         .filter(
-            Candidate.email == candidate_data.email,
+            func.lower(Candidate.email) == str(candidate_data.email).lower(),
             Candidate.id != candidate_id,
         )
         .first()
@@ -253,6 +294,7 @@ async def upload_resume(candidate_id: int = Path(gt=0), file: UploadFile = File(
         except Exception as error:
             logger.info("Resume parsing rejected candidate %s (%s)", candidate_id, type(error).__name__)
             raise HTTPException(status_code=400, detail="Resume could not be parsed. Check that the PDF or DOCX is valid.") from error
+        resume_text = validate_extracted_resume_text(resume_text)
         try:
             analysis = analyze_resume(resume_text)
         except Exception as error:
@@ -384,16 +426,33 @@ def delete_candidate(
         )
 
     resume_path = candidate.resume_path
+    interviews = db.query(Interview).filter(Interview.candidate_id == candidate_id).all()
+    interview_files = [
+        (
+            interview.recording_path,
+            transcript_path_for(interview),
+            structured_transcript_path_for(interview),
+            interview.calendar_event_id,
+        )
+        for interview in interviews
+    ]
 
     db.delete(candidate)
 
     db.commit()
 
-    if resume_path and os.path.isfile(resume_path):
-        try:
-            os.remove(resume_path)
-        except OSError:
-            logger.warning("Could not remove resume file for deleted candidate %s", candidate_id)
+    remove_file_within_root(resume_path, RESUME_DIR)
+    calendar_cleanup_pending = 0
+    for recording_path, transcript_path, structured_path, calendar_event_id in interview_files:
+        remove_file_within_root(recording_path, RECORDING_DIR)
+        remove_file_within_root(transcript_path, TRANSCRIPT_ROOT)
+        remove_file_within_root(structured_path, TRANSCRIPT_ROOT)
+        if calendar_event_id:
+            try:
+                delete_interview_event(calendar_event_id)
+            except Exception:
+                calendar_cleanup_pending += 1
+                logger.warning("Could not remove Calendar event for deleted candidate interview", exc_info=True)
 
     return {
         "message": (
@@ -401,4 +460,5 @@ def delete_candidate(
             "deleted successfully"
         ),
         "candidate_id": candidate_id,
+        "calendar_cleanup_pending": calendar_cleanup_pending,
     }
