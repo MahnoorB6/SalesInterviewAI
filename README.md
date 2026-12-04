@@ -118,7 +118,7 @@ Transcript-only demo steps:
 
 4. Review the score, evidence excerpts, coverage, transcript quality, and rubric version. Explain that an insufficient-evidence result is valid and that the score is not a hiring recommendation.
 
-Use synthetic sample data for a public demo. The transcript-only path does not need a real candidate, live interview, Meet account, or audio devices. Spoken interview paths require the corresponding Google Meet/audio integration setup. Before scheduling, confirm the candidate has been informed and has consented to audio recording. The scheduling email also notifies them. Recordings are available after the interview ends and the audio file is finalized.
+Use synthetic sample data for a public demo. The transcript-only path does not need a real candidate, live interview, Meet account, or audio devices. Spoken interview paths require the corresponding Google Meet/audio integration setup unless a recruiter supplies a Meet link manually. Before scheduling, confirm the candidate has been informed and has consented to audio recording. Calendar-generated interviews send a Calendar invitation; for manually entered Meet links, the recruiter must share the link with the candidate. Recordings are available after the interview ends and the audio file is finalized.
 
 ## Study workflow
 

@@ -125,6 +125,13 @@ ROLE_KEYWORDS = [
     "intern",
 ]
 
+DESCRIPTION_LINE_STARTS = re.compile(
+    r"^(?:managed|manages|managing|led|built|developed|oversaw|increased|achieved|"
+    r"grew|generated|maintained|supported|drove|created|implemented|coordinated|"
+    r"negotiated|served|delivered|responsible for|worked with|worked on)\b",
+    re.IGNORECASE,
+)
+
 
 # ============================================================
 # SALES KEYWORDS
@@ -392,7 +399,9 @@ def find_role(
     line: str,
 ) -> str | None:
 
-    lower = line.lower()
+    normalized = clean_line(line)
+    if DESCRIPTION_LINE_STARTS.search(normalized):
+        return None
 
     for role in sorted(
         ROLE_KEYWORDS,
@@ -400,7 +409,7 @@ def find_role(
         reverse=True,
     ):
 
-        if role.lower() in lower:
+        if re.search(r"(?<!\w)" + re.escape(role) + r"(?!\w)", normalized, re.IGNORECASE):
 
             return role
 
@@ -544,6 +553,9 @@ def extract_latest_employment(
             if DATE_PATTERN.search(
                 nearby_line
             ):
+                continue
+
+            if DESCRIPTION_LINE_STARTS.search(nearby_line):
                 continue
 
             if len(nearby_line) <= 80:

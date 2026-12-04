@@ -133,14 +133,14 @@ def _generate_fallback_questions(
                 f"{('Your resume describes your responsibilities as ' + repr(role_description)) if role_description else 'Which responsibilities in your past roles'} "
                 "required the strongest sales or communication skills?"
             ),
-            "category": "resume_specific",
+            "category": "resume_specific" if role_description else "role_specific",
         },
         {
             "question_number": 6,
             "question": (
                 f"{('Your resume mentions ' + skills + '. Can you give an example of how you used one of these skills') if skills else 'What skill do you rely on most in customer conversations, and how have you used it'} in a professional situation?"
             ),
-            "category": "resume_specific",
+            "category": "resume_specific" if skills else "role_specific",
         },
         {
             "question_number": 7,
@@ -149,7 +149,7 @@ def _generate_fallback_questions(
                 f"which {('achievement or result' if achievements else 'result')} are you most proud of, "
                 f"and what did you personally contribute to it?"
             ),
-            "category": "resume_specific",
+            "category": "resume_specific" if achievements or latest_company else "role_specific",
         },
         {
             "question_number": 8,

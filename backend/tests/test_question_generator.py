@@ -12,3 +12,4 @@ class QuestionGeneratorTests(unittest.TestCase):
         self.assertIn("your previous experience", questions[0]["question"])
         self.assertNotIn("your resume", questions[4]["question"].lower())
         self.assertNotIn("your resume", questions[5]["question"].lower())
+        self.assertTrue(all(item["category"] != "resume_specific" for item in questions[4:7]))

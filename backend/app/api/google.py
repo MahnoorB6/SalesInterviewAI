@@ -24,6 +24,13 @@ class OAuthCodeExchange(BaseModel):
     code: str
 
 
+def verified_google_email(identity: dict) -> str:
+    email = identity.get("email")
+    if not email or identity.get("email_verified") is not True:
+        raise HTTPException(status_code=403, detail="Google did not verify the account email address.")
+    return email.strip().lower()
+
+
 
 @router.get("/status")
 def google_status():
@@ -113,16 +120,11 @@ def google_callback(request: Request):
             clock_skew_in_seconds=5,
         )
 
-        google_email = google_identity.get("email")
-        if not google_email:
-            raise HTTPException(
-                status_code=400,
-                detail="Google account email could not be verified.",
-            )
+        google_email = verified_google_email(google_identity)
 
         db = SessionLocal()
         try:
-            normalized_email = google_email.strip().lower()
+            normalized_email = google_email
             if settings.recruiter_email_allowlist and normalized_email not in settings.recruiter_email_allowlist:
                 raise HTTPException(status_code=403, detail="This Google account is not authorized for the recruiter workspace.")
             user = db.query(User).filter(User.email == normalized_email).first()

@@ -61,7 +61,22 @@ ALLOWED_RESUME_EXTENSIONS = {
     ".docx",
 }
 MAX_RESUME_BYTES = 10 * 1024 * 1024
+MAX_DOCX_ENTRIES = 1000
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_DOCX_MEMBER_BYTES = 50 * 1024 * 1024
 logger = logging.getLogger(__name__)
+
+
+def validate_docx_entries(entries: list[zipfile.ZipInfo]) -> None:
+    names = {entry.filename for entry in entries}
+    if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+        raise HTTPException(status_code=400, detail="DOCX document structure is invalid.")
+    if len(entries) > MAX_DOCX_ENTRIES:
+        raise HTTPException(status_code=400, detail="DOCX contains too many archive entries.")
+    if sum(entry.file_size for entry in entries) > MAX_DOCX_UNCOMPRESSED_BYTES or any(
+        entry.file_size > MAX_DOCX_MEMBER_BYTES for entry in entries
+    ):
+        raise HTTPException(status_code=413, detail="DOCX expands beyond the allowed document size.")
 
 
 # ============================================================
@@ -232,9 +247,7 @@ async def upload_resume(candidate_id: int = Path(gt=0), file: UploadFile = File(
             if not signature.startswith(b"PK") or not zipfile.is_zipfile(temp_path):
                 raise HTTPException(status_code=400, detail="File content does not match a DOCX resume.")
             with zipfile.ZipFile(temp_path) as archive:
-                names = set(archive.namelist())
-                if "[Content_Types].xml" not in names or "word/document.xml" not in names:
-                    raise HTTPException(status_code=400, detail="DOCX document structure is invalid.")
+                validate_docx_entries(archive.infolist())
         try:
             resume_text = extract_resume_text(temp_path)
         except Exception as error:
@@ -322,15 +335,7 @@ def delete_resume(
             detail="Candidate not found",
         )
 
-    if candidate.resume_path:
-
-        if os.path.exists(candidate.resume_path):
-
-            try:
-                os.remove(candidate.resume_path)
-
-            except OSError:
-                pass
+    previous_path = candidate.resume_path
 
     candidate.resume_path = None
     candidate.resume_text = None
@@ -342,6 +347,12 @@ def delete_resume(
     candidate.latest_role_description = None
 
     db.commit()
+
+    if previous_path and os.path.isfile(previous_path):
+        try:
+            os.remove(previous_path)
+        except OSError:
+            logger.warning("Could not remove deleted resume file for candidate %s", candidate_id)
 
     return {
         "message": "Resume deleted successfully",
@@ -372,23 +383,17 @@ def delete_candidate(
             detail="Candidate not found",
         )
 
-    # --------------------------------------------------------
-    # DELETE RESUME FILE
-    # --------------------------------------------------------
-
-    if candidate.resume_path:
-
-        if os.path.exists(candidate.resume_path):
-
-            try:
-                os.remove(candidate.resume_path)
-
-            except OSError:
-                pass
+    resume_path = candidate.resume_path
 
     db.delete(candidate)
 
     db.commit()
+
+    if resume_path and os.path.isfile(resume_path):
+        try:
+            os.remove(resume_path)
+        except OSError:
+            logger.warning("Could not remove resume file for deleted candidate %s", candidate_id)
 
     return {
         "message": (

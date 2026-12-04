@@ -20,11 +20,11 @@ class HumanEvaluationLabel(Base):
     )
 
     id = Column(Integer, primary_key=True)
-    interview_id = Column(Integer, ForeignKey("interviews.id", ondelete="SET NULL"), nullable=True, index=True)
+    interview_id = Column(Integer, ForeignKey("interviews.id", ondelete="CASCADE"), nullable=False, index=True)
     interview_question_id = Column(
         Integer,
-        ForeignKey("interview_questions.id", ondelete="SET NULL"),
-        nullable=True,
+        ForeignKey("interview_questions.id", ondelete="CASCADE"),
+        nullable=False,
         index=True,
     )
     question = Column(Text, nullable=False)

@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from google_auth_oauthlib.flow import Flow
@@ -12,10 +13,14 @@ load_dotenv()
 
 
 # ============================================================
-# LOCAL DEVELOPMENT
+# Allow insecure OAuth transport only for an explicit localhost redirect.
 # ============================================================
 
-os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
+_redirect_host = urlparse(os.getenv("GOOGLE_REDIRECT_URI", "")).hostname
+if _redirect_host in {"localhost", "127.0.0.1", "::1"}:
+    os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
+else:
+    os.environ.pop("OAUTHLIB_INSECURE_TRANSPORT", None)
 
 
 # ============================================================

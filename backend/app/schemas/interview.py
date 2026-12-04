@@ -29,8 +29,14 @@ class InterviewCreate(BaseModel):
             return None
         value = value.strip()
         parsed = urlsplit(value)
-        if parsed.scheme != "https" or parsed.hostname != "meet.google.com" or parsed.username or parsed.password:
-            raise ValueError("Meet link must be an HTTPS Google Meet URL")
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != "meet.google.com"
+            or len(parsed.path.strip("/")) < 3
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("Meet link must be a complete HTTPS Google Meet URL")
         return value
 
 
