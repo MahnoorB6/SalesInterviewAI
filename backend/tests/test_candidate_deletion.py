@@ -52,6 +52,7 @@ class CandidateDeletionTests(unittest.TestCase):
 
         with patch.object(candidate_api, "transcript_path_for", return_value="transcript-path"), \
              patch.object(candidate_api, "structured_transcript_path_for", return_value="structured-path"), \
+             patch.object(candidate_api.os.path, "exists", return_value=True), \
              patch.object(candidate_api, "remove_file_within_root") as remove_file, \
              patch.object(candidate_api, "delete_interview_event") as delete_event:
             result = candidate_api.delete_candidate(5, db)

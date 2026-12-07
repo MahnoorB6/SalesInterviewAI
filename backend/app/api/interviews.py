@@ -502,6 +502,7 @@ def delete_interview(
 
     # Only remove local files after the database transaction succeeds.
     paths = [recording_path, transcript_path, structured_path]
+    file_cleanup_pending = False
     for path in paths:
         if not path:
             continue
@@ -513,12 +514,16 @@ def delete_interview(
             ]
             if any(os.path.commonpath([root, resolved]) == root for root in allowed_roots) and os.path.isfile(resolved):
                 os.remove(resolved)
+            elif os.path.exists(path):
+                file_cleanup_pending = True
         except (OSError, ValueError):
+            file_cleanup_pending = True
             logger.warning("Could not remove interview file for %s", interview_id, exc_info=True)
 
     return {
         "message": "Interview and evaluation deleted successfully",
         "interview_id": interview_id,
+        "file_cleanup_pending": file_cleanup_pending,
         "calendar_cleanup_pending": calendar_cleanup_pending,
     }
 

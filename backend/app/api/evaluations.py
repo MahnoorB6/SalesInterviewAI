@@ -88,6 +88,14 @@ def _send_recruiter_decision_email(
     return email, result
 
 
+def validate_label_competency(question_result: dict, competency: str) -> None:
+    if competency not in question_result.get("relevant_competencies", []):
+        raise HTTPException(
+            status_code=422,
+            detail="Human labels must use a competency evaluated for this question.",
+        )
+
+
 @router.post("/transcript-decision")
 def decide_standalone_transcript(payload: RecruiterDecisionRequest):
     recipient, email_result = _send_recruiter_decision_email(
@@ -554,6 +562,7 @@ def create_human_evaluation_label(
     )
     if not question_result or not question_result.get("candidate_answer"):
         raise HTTPException(status_code=409, detail="No candidate answer is aligned to this interview question")
+    validate_label_competency(question_result, payload.competency)
     if payload.evidence_span not in question_result["candidate_answer"]:
         raise HTTPException(status_code=422, detail="Evidence span must be copied exactly from the aligned candidate answer")
     duplicate = db.query(HumanEvaluationLabel).filter(
@@ -1118,6 +1127,14 @@ def update_evaluation(
             status_code=404,
             detail="Evaluation not found",
         )
+
+    if evaluation.structured_result is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Evidence-based evaluations are immutable; regenerate them through the evaluation engine.",
+        )
+    if evaluation.recruiter_status not in (None, "pending"):
+        raise HTTPException(status_code=409, detail="A recruiter-reviewed evaluation is locked")
 
     if evaluation_data.interview_id != evaluation.interview_id:
         raise HTTPException(status_code=409, detail="An evaluation cannot be moved to a different interview")

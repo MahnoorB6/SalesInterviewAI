@@ -390,15 +390,16 @@ def delete_resume(
 
     db.commit()
 
-    if previous_path and os.path.isfile(previous_path):
-        try:
-            os.remove(previous_path)
-        except OSError:
-            logger.warning("Could not remove deleted resume file for candidate %s", candidate_id)
+    file_cleanup_pending = bool(
+        previous_path
+        and os.path.isfile(previous_path)
+        and not remove_file_within_root(previous_path, RESUME_DIR)
+    )
 
     return {
         "message": "Resume deleted successfully",
         "candidate_id": candidate_id,
+        "file_cleanup_pending": file_cleanup_pending,
     }
 
 
@@ -441,18 +442,24 @@ def delete_candidate(
 
     db.commit()
 
-    remove_file_within_root(resume_path, RESUME_DIR)
+    file_cleanup_pending = 0
+    owned_files = [(resume_path, RESUME_DIR)]
     calendar_cleanup_pending = 0
     for recording_path, transcript_path, structured_path, calendar_event_id in interview_files:
-        remove_file_within_root(recording_path, RECORDING_DIR)
-        remove_file_within_root(transcript_path, TRANSCRIPT_ROOT)
-        remove_file_within_root(structured_path, TRANSCRIPT_ROOT)
+        owned_files.extend([
+            (recording_path, RECORDING_DIR),
+            (transcript_path, TRANSCRIPT_ROOT),
+            (structured_path, TRANSCRIPT_ROOT),
+        ])
         if calendar_event_id:
             try:
                 delete_interview_event(calendar_event_id)
             except Exception:
                 calendar_cleanup_pending += 1
                 logger.warning("Could not remove Calendar event for deleted candidate interview", exc_info=True)
+    for path, root in owned_files:
+        if path and os.path.exists(path) and not remove_file_within_root(path, root):
+            file_cleanup_pending += 1
 
     return {
         "message": (
@@ -460,5 +467,6 @@ def delete_candidate(
             "deleted successfully"
         ),
         "candidate_id": candidate_id,
+        "file_cleanup_pending": file_cleanup_pending,
         "calendar_cleanup_pending": calendar_cleanup_pending,
     }
