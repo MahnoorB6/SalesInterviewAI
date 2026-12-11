@@ -27,7 +27,7 @@ See [project and study documentation](docs/fyp-project.md), [evaluation protocol
 - PDF/DOCX resume text extraction and deterministic resume-field analysis.
 - Interview question generation with local fallback questions.
 - Optional Google Calendar/Meet scheduling and optional automated Meet/audio interview workflow.
-- Voice interviews are recorded as mono 16 kHz WAV audio from the local Meet speaker loopback, after the recruiter confirms candidate consent. Recruiters can play saved recordings from the Interviews page.
+- Voice interviews are recorded as stereo 16 kHz WAV audio after the recruiter confirms candidate consent. The left channel contains the candidate from the Meet speaker loopback; the right channel contains Alena from the Meet virtual microphone feed. Recruiters can play the complete conversation from the Interviews page.
 - Evaluation history includes a candidate-file view that brings together the interview transcript, recording, and uploaded resume when available.
 - Transcript-based behavioral rubric evaluation with cited evidence, coverage, confidence, and version metadata.
 - Standalone `.txt` transcript evaluation, which works without Meet, Google OAuth, ElevenLabs, or audio devices.

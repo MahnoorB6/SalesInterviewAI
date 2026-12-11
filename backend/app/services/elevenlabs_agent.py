@@ -403,6 +403,7 @@ class MeetAudioInterface(AudioInterface):
 
     CAPTURE_CHANNELS = 2
     OUTPUT_CHANNELS = 2
+    RECORDING_CHANNELS = 2
 
     FORMAT = pyaudio.paInt16
 
@@ -430,6 +431,7 @@ class MeetAudioInterface(AudioInterface):
 
         self._pa = None
         self._input_stream = None
+        self._recording_agent_stream = None
         self._output_stream = None
 
         self._input_callback = None
@@ -620,6 +622,31 @@ class MeetAudioInterface(AudioInterface):
                 frames_per_buffer=self.INPUT_FRAMES,
             )
 
+            # Capture the virtual microphone's input too. This is Alena's
+            # speech after routing to Meet, while the speaker loopback above
+            # contains the candidate. Both sources are sampled continuously
+            # so the saved stereo WAV preserves the complete conversation.
+            if self.interview_id is not None:
+                agent_input_index, agent_input_name, agent_input_info = (
+                    self._find_wasapi_device(
+                        self.meet_microphone_name,
+                        input_device=True,
+                    )
+                )
+                if int(agent_input_info.get("maxInputChannels", 0)) < self.CAPTURE_CHANNELS:
+                    raise RuntimeError(
+                        f"Recording input {agent_input_name!r} must support "
+                        f"{self.CAPTURE_CHANNELS} channels."
+                    )
+                self._recording_agent_stream = self._pa.open(
+                    format=self.FORMAT,
+                    channels=self.CAPTURE_CHANNELS,
+                    rate=self.CAPTURE_RATE,
+                    input=True,
+                    input_device_index=agent_input_index,
+                    frames_per_buffer=self.INPUT_FRAMES,
+                )
+
             # Alena audio: CABLE Input playback endpoint.
             self._output_stream = self._pa.open(
                 format=self.FORMAT,
@@ -634,7 +661,7 @@ class MeetAudioInterface(AudioInterface):
                 stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
                 self.recording_path = RECORDING_DIR / f"interview_{self.interview_id}_{stamp}.wav"
                 self._recording_file = wave.open(str(self.recording_path), "wb")
-                self._recording_file.setnchannels(1)
+                self._recording_file.setnchannels(self.RECORDING_CHANNELS)
                 self._recording_file.setsampwidth(2)
                 self._recording_file.setframerate(self.INPUT_RATE)
 
@@ -660,8 +687,13 @@ class MeetAudioInterface(AudioInterface):
                 "[AUDIO ROUTE] Candidate chain: "
                 "Meet physical speakers -> WASAPI loopback -> ElevenLabs."
             )
+            if self.interview_id is not None:
+                print(
+                    "[AUDIO RECORDING] Stereo WAV at 16 kHz: "
+                    "left=candidate, right=Alena."
+                )
             logger.info(
-                "Audio devices initialized candidate_input=%s candidate_format=int16/%sHz/%sch output_device=%s output_format=int16/%sHz/%sch Meet_microphone=%s",
+                "Audio devices initialized candidate_input=%s candidate_format=int16/%sHz/%sch output_device=%s output_format=int16/%sHz/%sch Meet_microphone=%s recording_agent_input=%s recording_channels=%s",
                 input_name,
                 self.CAPTURE_RATE,
                 self.CAPTURE_CHANNELS,
@@ -669,6 +701,8 @@ class MeetAudioInterface(AudioInterface):
                 self.OUTPUT_RATE,
                 self.OUTPUT_CHANNELS,
                 self.meet_microphone_name,
+                self.meet_microphone_name if self._recording_agent_stream is not None else "disabled",
+                self.RECORDING_CHANNELS if self._recording_file is not None else 0,
                 extra={
                     "interview_id": self.interview_id or "-",
                     "stage": "audio_initialization",
@@ -735,6 +769,17 @@ class MeetAudioInterface(AudioInterface):
                     self.INPUT_FRAMES,
                     exception_on_overflow=False,
                 )
+                agent_audio = None
+                recording_agent_stream = getattr(
+                    self,
+                    "_recording_agent_stream",
+                    None,
+                )
+                if recording_agent_stream is not None:
+                    agent_audio = recording_agent_stream.read(
+                        self.INPUT_FRAMES,
+                        exception_on_overflow=False,
+                    )
                 consecutive_read_errors = 0
 
                 if not audio:
@@ -771,10 +816,39 @@ class MeetAudioInterface(AudioInterface):
                     32767,
                 ).astype(np.int16)
 
-                # Save the same 16 kHz mono speech signal used by the
-                # interview agent; this keeps long WAV recordings manageable.
+                # The saved WAV keeps both sides on separate channels:
+                # left is candidate loopback, right is Alena's virtual-mic
+                # output. Both inputs use the same frame count and sample rate.
                 if self._recording_file is not None:
-                    self._recording_file.writeframesraw(resampled.tobytes())
+                    if agent_audio is None:
+                        raise RuntimeError("Alena recording input stream is unavailable.")
+                    expected_agent_bytes = self.INPUT_FRAMES * self.CAPTURE_CHANNELS * 2
+                    if len(agent_audio) != expected_agent_bytes:
+                        raise ValueError(
+                            f"Alena recording input returned {len(agent_audio)} bytes; "
+                            f"expected {expected_agent_bytes}."
+                        )
+                    agent_samples = np.frombuffer(agent_audio, dtype=np.int16).reshape(
+                        -1,
+                        self.CAPTURE_CHANNELS,
+                    ).astype(np.float32).mean(axis=1)
+                    agent_resampled = resample_poly(
+                        agent_samples,
+                        self.INPUT_RATE,
+                        self.CAPTURE_RATE,
+                    )
+                    agent_resampled = np.clip(
+                        agent_resampled,
+                        -32768,
+                        32767,
+                    ).astype(np.int16)
+                    if agent_resampled.size != resampled.size:
+                        raise ValueError(
+                            "Candidate and Alena recording tracks produced "
+                            "different frame counts."
+                        )
+                    stereo_frames = np.column_stack((resampled, agent_resampled))
+                    self._recording_file.writeframesraw(stereo_frames.tobytes())
 
                 self._input_chunks += 1
 
@@ -1100,7 +1174,12 @@ class MeetAudioInterface(AudioInterface):
     def stop(self):
         """Stop transport and defer resource closure until workers exit."""
         with self._stop_lock:
-            if self._pa is None and self._input_stream is None and self._output_stream is None:
+            if (
+                self._pa is None
+                and self._input_stream is None
+                and getattr(self, "_recording_agent_stream", None) is None
+                and self._output_stream is None
+            ):
                 return
             if self._cleanup_thread and self._cleanup_thread.is_alive():
                 logger.info(
@@ -1127,7 +1206,11 @@ class MeetAudioInterface(AudioInterface):
                     discarded += 1
             self._discarded_output_chunks += discarded
 
-            streams = (self._input_stream, self._output_stream)
+            streams = (
+                self._input_stream,
+                getattr(self, "_recording_agent_stream", None),
+                self._output_stream,
+            )
             audio = self._pa
             workers = tuple(
                 thread
@@ -1144,6 +1227,8 @@ class MeetAudioInterface(AudioInterface):
                             "Audio stream stop failed device=%s error_type=%s error=%s",
                             self.output_device_name
                             if stream is self._output_stream
+                            else self.meet_microphone_name
+                            if stream is getattr(self, "_recording_agent_stream", None)
                             else self.input_device_name,
                             type(error).__name__,
                             error,
@@ -1199,6 +1284,8 @@ class MeetAudioInterface(AudioInterface):
                         "Audio stream close failed device=%s error_type=%s error=%s",
                         self.output_device_name
                         if stream is self._output_stream
+                        else self.meet_microphone_name
+                        if stream is getattr(self, "_recording_agent_stream", None)
                         else self.input_device_name,
                         type(error).__name__,
                         error,
@@ -1245,7 +1332,12 @@ class MeetAudioInterface(AudioInterface):
                         raise
                     finally:
                         db.close()
-                    logger.info("Interview audio recording saved path=%s", self.recording_path.name, extra={"interview_id": self.interview_id or "-", "stage": "recording_saved"})
+                    logger.info(
+                        "Interview audio recording saved path=%s channels=%s layout=candidate_left,alena_right",
+                        self.recording_path.name,
+                        self.RECORDING_CHANNELS,
+                        extra={"interview_id": self.interview_id or "-", "stage": "recording_saved"},
+                    )
                 else:
                     logger.warning("Interview audio recording contained no captured audio", extra={"interview_id": self.interview_id or "-", "stage": "recording_empty"})
             except Exception:
@@ -1256,6 +1348,7 @@ class MeetAudioInterface(AudioInterface):
         with self._stop_lock:
             if self._pa is audio:
                 self._input_stream = None
+                self._recording_agent_stream = None
                 self._output_stream = None
                 self._input_thread = None
                 self._output_thread = None
