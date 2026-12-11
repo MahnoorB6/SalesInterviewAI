@@ -1020,24 +1020,28 @@ async def join_meet(
         return
 
     join_button = None
-    for name in ("Join now", "Ask to join"):
-        candidate = page.get_by_role("button", name=name, exact=True).first
-        try:
-            await candidate.wait_for(state="visible", timeout=60000)
-            join_button = candidate
-            break
-        except Exception as error:
-            if diagnostics_only and type(error).__name__ == "TargetClosedError":
-                _log_page_lifecycle(
-                    page, lifecycle_events, phase="join-control wait target closed"
-                )
-                raise RuntimeError(
-                    "Google Meet's page closed while waiting for the 'Join now' or "
-                    "'Ask to join' control. The diagnostic cleanup had not started; "
-                    "see the lifecycle log to determine whether the page, context, "
-                    "or browser disconnected."
-                ) from error
-            continue
+    join_names = ("Join now", "Ask to join", "Rejoin", "Rejoin now")
+    join_deadline = asyncio.get_running_loop().time() + 60
+    while asyncio.get_running_loop().time() < join_deadline and join_button is None:
+        for name in join_names:
+            candidate = page.get_by_role("button", name=name, exact=True).first
+            try:
+                if await candidate.is_visible():
+                    join_button = candidate
+                    break
+            except Exception as error:
+                if type(error).__name__ == "TargetClosedError":
+                    _log_page_lifecycle(
+                        page, lifecycle_events, phase="join-control wait target closed"
+                    )
+                    raise RuntimeError(
+                        "Google Meet's page closed while waiting for a join or rejoin "
+                        "control. The diagnostic cleanup had not started; "
+                        "see the lifecycle log to determine whether the page, context, "
+                        "or browser disconnected."
+                    ) from error
+        if join_button is None:
+            await page.wait_for_timeout(250)
     if join_button is None:
         # Meet may finish rendering its in-call toolbar while the pre-join
         # locators are waiting. Recheck before treating that state as failure.
@@ -1046,7 +1050,7 @@ async def join_meet(
 
         diagnostics = await log_meet_join_failure(page)
         raise RuntimeError(
-            "Google Meet pre-join screen did not become ready (join control not found). "
+            "Google Meet pre-join screen did not become ready (join/rejoin control not found). "
             f"Page URL: {diagnostics['url']}; title: {diagnostics['title']}; "
             f"page clues: {diagnostics['signals']}; "
             f"screenshot: {diagnostics['screenshot']}; log: {diagnostics['log']}"
